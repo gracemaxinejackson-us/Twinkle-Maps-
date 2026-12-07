@@ -1,0 +1,476 @@
+package com.example.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.model.AdmissionType
+import com.example.model.LightDisplay
+import com.example.model.ListingCategory
+import com.example.routing.MapPoint
+import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.tileprovider.MapTileProviderBasic
+import org.osmdroid.tileprovider.tilesource.OnlineTileSourceBase
+import org.osmdroid.tileprovider.util.SimpleInvalidationHandler
+import org.osmdroid.util.BoundingBox
+import org.osmdroid.util.GeoPoint
+import org.osmdroid.util.MapTileIndex
+import org.osmdroid.views.CustomZoomButtonsController
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.MapEventsOverlay
+import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polyline
+import org.osmdroid.views.overlay.TilesOverlay
+import java.io.File
+
+data class MapCameraCommand(
+  val target: MapPoint,
+  val zoom: Double,
+  val commandId: Long,
+)
+
+private class ArcGisTileSource(
+  name: String,
+  baseUrl: String,
+  copyright: String,
+) : OnlineTileSourceBase(name, 0, 16, 256, "", arrayOf(baseUrl), copyright) {
+  override fun getTileURLString(pMapTileIndex: Long): String {
+    val z = MapTileIndex.getZoom(pMapTileIndex)
+    val x = MapTileIndex.getX(pMapTileIndex)
+    val y = MapTileIndex.getY(pMapTileIndex)
+    return "$baseUrl$z/$y/$x"
+  }
+}
+
+private val ESRI_LIGHT_BASE: OnlineTileSourceBase by lazy {
+  ArcGisTileSource(
+    name = "EsriGrayLightBaseV1",
+    baseUrl =
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/",
+    copyright = "Tiles © Esri — Esri, HERE, Garmin",
+  )
+}
+
+private val ESRI_LIGHT_REF: OnlineTileSourceBase by lazy {
+  ArcGisTileSource(
+    name = "EsriGrayLightRefV1",
+    baseUrl =
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/",
+    copyright = "Labels © Esri",
+  )
+}
+
+private val ESRI_DARK_BASE: OnlineTileSourceBase by lazy {
+  ArcGisTileSource(
+    name = "EsriGrayDarkBaseV1",
+    baseUrl =
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/",
+    copyright = "Tiles © Esri — Esri, HERE, Garmin",
+  )
+}
+
+private val ESRI_DARK_REF: OnlineTileSourceBase by lazy {
+  ArcGisTileSource(
+    name = "EsriGrayDarkRefV1",
+    baseUrl =
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/",
+    copyright = "Labels © Esri",
+  )
+}
+
+private fun applySmoothMapStyle(
+  view: MapView,
+  refTileProvider: MapTileProviderBasic,
+  nightMapStyle: Boolean,
+) {
+  val targetBase = if (nightMapStyle) ESRI_DARK_BASE else ESRI_LIGHT_BASE
+  if (view.tileProvider.tileSource.name() != targetBase.name()) {
+    view.setTileSource(targetBase)
+  }
+  val targetRef = if (nightMapStyle) ESRI_DARK_REF else ESRI_LIGHT_REF
+  if (refTileProvider.tileSource.name() != targetRef.name()) {
+    refTileProvider.tileSource = targetRef
+  }
+  val bgColor = if (nightMapStyle) 0xFF212121.toInt() else 0xFFEAEAEA.toInt()
+  view.setBackgroundColor(bgColor)
+  view.overlayManager.tilesOverlay.apply {
+    setColorFilter(null)
+    loadingBackgroundColor = bgColor
+    loadingLineColor = bgColor
+  }
+}
+
+fun initOsmDroidConfig(context: Context) {
+  val appCtx = context.applicationContext
+  val cfg = Configuration.getInstance()
+  val baseDir = File(appCtx.cacheDir, "osmdroid").apply { mkdirs() }
+  val tileDir = File(baseDir, "tiles").apply { mkdirs() }
+  cfg.osmdroidBasePath = baseDir
+  cfg.osmdroidTileCache = tileDir
+  cfg.userAgentValue = appCtx.packageName
+}
+
+@Composable
+fun TwinkleOsmMap(
+  displays: List<LightDisplay>,
+  orderedStopIndexMap: Map<String, Int>,
+  polylinePoints: List<MapPoint>,
+  currentLocation: MapPoint?,
+  nightMapStyle: Boolean,
+  cameraCommand: MapCameraCommand?,
+  initialCenter: MapPoint,
+  onMarkerTap: (LightDisplay) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val currentOnMarkerTap by rememberUpdatedState(onMarkerTap)
+
+  val refTileProvider = remember {
+    initOsmDroidConfig(context)
+    MapTileProviderBasic(context, if (nightMapStyle) ESRI_DARK_REF else ESRI_LIGHT_REF)
+  }
+  val refTilesOverlay = remember(refTileProvider) {
+    TilesOverlay(refTileProvider, context).apply {
+      loadingBackgroundColor = Color.TRANSPARENT
+      loadingLineColor = Color.TRANSPARENT
+    }
+  }
+
+  val mapView = remember {
+    initOsmDroidConfig(context)
+    MapView(context).apply {
+      setTileSource(if (nightMapStyle) ESRI_DARK_BASE else ESRI_LIGHT_BASE)
+      setMultiTouchControls(true)
+      zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
+      isTilesScaledToDpi = true
+      minZoomLevel = 3.0
+      maxZoomLevel = 18.0
+      controller.setZoom(10.7)
+      controller.setCenter(GeoPoint(initialCenter.latitude, initialCenter.longitude))
+      refTileProvider.setTileRequestCompleteHandler(SimpleInvalidationHandler(this))
+    }
+  }
+
+  DisposableEffect(lifecycleOwner, mapView, refTileProvider) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> mapView.onResume()
+        Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      refTileProvider.detach()
+      mapView.onDetach()
+    }
+  }
+
+  LaunchedEffect(cameraCommand?.commandId) {
+    if (cameraCommand != null) {
+      mapView.controller.animateTo(
+        GeoPoint(cameraCommand.target.latitude, cameraCommand.target.longitude),
+        cameraCommand.zoom,
+        450L,
+      )
+    }
+  }
+
+  LaunchedEffect(polylinePoints) {
+    if (polylinePoints.size >= 2) {
+      try {
+        val box = BoundingBox.fromGeoPoints(polylinePoints.map { GeoPoint(it.latitude, it.longitude) })
+        mapView.post {
+          try {
+            mapView.zoomToBoundingBox(box, true, 120)
+          } catch (_: Exception) {
+            // Map might still be measuring on initial frame
+          }
+        }
+      } catch (_: Exception) {
+        // Ignore degenerate bounding box
+      }
+    }
+  }
+
+  AndroidView(
+    factory = { mapView },
+    modifier = modifier,
+    update = { view ->
+      applySmoothMapStyle(view, refTileProvider, nightMapStyle)
+
+      view.overlays.clear()
+      view.overlays.add(refTilesOverlay)
+
+      if (polylinePoints.size >= 2) {
+        val geoPoints = polylinePoints.map { GeoPoint(it.latitude, it.longitude) }
+        val casingLine =
+          Polyline(view).apply {
+            setPoints(geoPoints)
+            outlinePaint.color = 0xFF0E291F.toInt()
+            outlinePaint.strokeWidth = 15f
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+            outlinePaint.strokeJoin = Paint.Join.ROUND
+          }
+        val goldLine =
+          Polyline(view).apply {
+            setPoints(geoPoints)
+            outlinePaint.color = 0xFFF6C453.toInt()
+            outlinePaint.strokeWidth = 8.5f
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+            outlinePaint.strokeJoin = Paint.Join.ROUND
+          }
+        view.overlays.add(casingLine)
+        view.overlays.add(goldLine)
+      }
+
+      if (currentLocation != null) {
+        val myLocMarker =
+          Marker(view).apply {
+            position = GeoPoint(currentLocation.latitude, currentLocation.longitude)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            infoWindow = null
+            icon = createCurrentLocationDrawable(context)
+            title = "My Location"
+          }
+        view.overlays.add(myLocMarker)
+      }
+
+      displays.forEach { display ->
+        val routeOrder = orderedStopIndexMap[display.id]
+        val baseColor =
+          when {
+            !display.activeTonight -> 0xFF6B7280.toInt()
+            routeOrder != null -> 0xFFF6C453.toInt()
+            display.resolvedCategory == ListingCategory.SANTA_ACTIVITY ||
+              display.resolvedAdmission == AdmissionType.PAID -> 0xFFD64550.toInt()
+            else -> 0xFF2B8A5E.toInt()
+          }
+
+        val marker =
+          Marker(view).apply {
+            position = GeoPoint(display.latitude, display.longitude)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            infoWindow = null
+            title = display.title
+            icon =
+              createFestivePinDrawable(
+                context = context,
+                fillColor = baseColor,
+                stopNumber = routeOrder,
+                activeTonight = display.activeTonight,
+              )
+            setOnMarkerClickListener { _, _ ->
+              currentOnMarkerTap(display)
+              true
+            }
+          }
+        view.overlays.add(marker)
+      }
+
+      view.invalidate()
+    },
+  )
+}
+
+@Composable
+fun OsmPinPickerMap(
+  pinPoint: MapPoint,
+  pinTitle: String,
+  nightMapStyle: Boolean,
+  cameraCommand: MapCameraCommand?,
+  onMapTap: (MapPoint) -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+  val currentOnMapTap by rememberUpdatedState(onMapTap)
+
+  val refTileProvider = remember {
+    initOsmDroidConfig(context)
+    MapTileProviderBasic(context, if (nightMapStyle) ESRI_DARK_REF else ESRI_LIGHT_REF)
+  }
+  val refTilesOverlay = remember(refTileProvider) {
+    TilesOverlay(refTileProvider, context).apply {
+      loadingBackgroundColor = Color.TRANSPARENT
+      loadingLineColor = Color.TRANSPARENT
+    }
+  }
+
+  val mapView = remember {
+    initOsmDroidConfig(context)
+    MapView(context).apply {
+      setTileSource(if (nightMapStyle) ESRI_DARK_BASE else ESRI_LIGHT_BASE)
+      setMultiTouchControls(true)
+      zoomController.setVisibility(CustomZoomButtonsController.Visibility.SHOW_AND_FADEOUT)
+      isTilesScaledToDpi = true
+      minZoomLevel = 4.0
+      maxZoomLevel = 18.0
+      controller.setZoom(14.8)
+      controller.setCenter(GeoPoint(pinPoint.latitude, pinPoint.longitude))
+      refTileProvider.setTileRequestCompleteHandler(SimpleInvalidationHandler(this))
+    }
+  }
+
+  DisposableEffect(lifecycleOwner, mapView, refTileProvider) {
+    val observer = LifecycleEventObserver { _, event ->
+      when (event) {
+        Lifecycle.Event.ON_RESUME -> mapView.onResume()
+        Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+        else -> Unit
+      }
+    }
+    lifecycleOwner.lifecycle.addObserver(observer)
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      refTileProvider.detach()
+      mapView.onDetach()
+    }
+  }
+
+  LaunchedEffect(cameraCommand?.commandId) {
+    if (cameraCommand != null) {
+      mapView.controller.animateTo(
+        GeoPoint(cameraCommand.target.latitude, cameraCommand.target.longitude),
+        cameraCommand.zoom,
+        400L,
+      )
+    }
+  }
+
+  AndroidView(
+    factory = { mapView },
+    modifier = modifier,
+    update = { view ->
+      applySmoothMapStyle(view, refTileProvider, nightMapStyle)
+
+      view.overlays.clear()
+      view.overlays.add(refTilesOverlay)
+
+      val eventsOverlay =
+        MapEventsOverlay(
+          object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean {
+              if (p != null) {
+                currentOnMapTap(MapPoint(p.latitude, p.longitude))
+              }
+              return true
+            }
+
+            override fun longPressHelper(p: GeoPoint?): Boolean = false
+          }
+        )
+      view.overlays.add(eventsOverlay)
+
+      val pinMarker =
+        Marker(view).apply {
+          position = GeoPoint(pinPoint.latitude, pinPoint.longitude)
+          setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+          infoWindow = null
+          title = pinTitle
+          icon =
+            createFestivePinDrawable(
+              context = context,
+              fillColor = 0xFFF6C453.toInt(),
+              stopNumber = null,
+              activeTonight = true,
+            )
+        }
+      view.overlays.add(pinMarker)
+
+      view.invalidate()
+    },
+  )
+}
+
+private fun createFestivePinDrawable(
+  context: Context,
+  fillColor: Int,
+  stopNumber: Int?,
+  activeTonight: Boolean,
+): BitmapDrawable {
+  val density = context.resources.displayMetrics.density
+  val diameterPx = ((if (stopNumber != null) 42f else 36f) * density).toInt().coerceAtLeast(36)
+  val bitmap = Bitmap.createBitmap(diameterPx, diameterPx, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bitmap)
+  val cx = diameterPx / 2f
+  val cy = diameterPx / 2f
+  val radius = diameterPx / 2f - 3f * density
+
+  if (activeTonight) {
+    val glowPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = (fillColor and 0x00FFFFFF) or 0x44000000
+      }
+    canvas.drawCircle(cx, cy, radius + 2.5f * density, glowPaint)
+  }
+
+  val fillPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = fillColor
+      style = Paint.Style.FILL
+    }
+  canvas.drawCircle(cx, cy, radius, fillPaint)
+
+  val borderPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFFFFFFF.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 2.4f * density
+    }
+  canvas.drawCircle(cx, cy, radius, borderPaint)
+
+  if (stopNumber != null) {
+    val textPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1E1400.toInt()
+        textSize = 14f * density
+        typeface = Typeface.DEFAULT_BOLD
+        textAlign = Paint.Align.CENTER
+      }
+    val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+    canvas.drawText(stopNumber.toString(), cx, textY, textPaint)
+  } else {
+    val centerPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.FILL
+      }
+    canvas.drawCircle(cx, cy, 4.2f * density, centerPaint)
+  }
+
+  return BitmapDrawable(context.resources, bitmap)
+}
+
+private fun createCurrentLocationDrawable(context: Context): BitmapDrawable {
+  val density = context.resources.displayMetrics.density
+  val sizePx = (28f * density).toInt().coerceAtLeast(28)
+  val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bitmap)
+  val cx = sizePx / 2f
+  val cy = sizePx / 2f
+
+  canvas.drawCircle(cx, cy, 12f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x443B82F6 })
+  canvas.drawCircle(cx, cy, 7f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+  canvas.drawCircle(cx, cy, 5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2563EB.toInt() })
+
+  return BitmapDrawable(context.resources, bitmap)
+}

@@ -1,0 +1,6 @@
+{
+  "name": "TwinkleMap",
+  "description": "A family-friendly Christmas light map to discover neighborhood displays, register your own lit home, and plan evening driving routes.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

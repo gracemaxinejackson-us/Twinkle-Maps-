@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">TwinkleMap</string>
+    <string name="nav_explore">Explore</string>
+    <string name="nav_route">Route</string>
+    <string name="nav_register">Add Home</string>
+    <string name="nav_saved">My Lights</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="sign_out">Sign out</string>
+    <string name="error_missing_web_client_id">Google Sign-In configuration missing.</string>
+    <string name="shared_app_url">https://play.google.com/store/apps/details?id=com.aistudio.twinklemap.x7k2m</string>
+    <string name="share_app">Share App</string>
+    <string name="copy_app_link">Copy Link</string>
+</resources>

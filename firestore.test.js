@@ -1,0 +1,351 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_123";
+const BOB_UID = "bob_456";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+function validDisplayPayload(ownerId, overrides = {}) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    ownerId,
+    visibility: "PUBLIC",
+    title: "The Miller Winter Wonderland",
+    addressLabel: "1420 Candy Cane Ln, Bellevue, WA",
+    neighborhood: "Willow Creek",
+    latitude: 47.6101,
+    longitude: -122.2015,
+    description: "Over 25,000 synchronized lights set to holiday classics!",
+    styleTag: "MUSIC_SYNC",
+    radioFrequency: "88.5 FM",
+    viewingHours: "5:30 PM - 10:00 PM",
+    startHour24: 17,
+    endHour24: 22,
+    kidFriendly: true,
+    walkThrough: false,
+    activeTonight: true,
+    photoPreset: "MUSIC",
+    cheerCount: 0,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+function validSavedRoutePayload(userId, overrides = {}) {
+  const now = new Date(Date.now() - 2000);
+  return {
+    userId,
+    name: "Friday Cocoa Cruise",
+    stopIds: ["disp_1", "disp_2", "disp_3"],
+    stopTitles: ["Miller Wonderland", "Candy Cane Cottage", "North Pole Corner"],
+    roundTrip: true,
+    totalDistanceMiles: 6.4,
+    totalDriveMinutes: 18,
+    dwellMinutesPerStop: 8,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  };
+}
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated user: cannot read or write displays, routes, favorites, or profiles", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("displays").where("visibility", "==", "PUBLIC").get());
+  await assertFails(unauthDb.collection("displays").doc("disp_1").set(validDisplayPayload(ALICE_UID)));
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).collection("saved_routes").get());
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+});
+
+test("Displays: owner create, partial update, community cheer, and cross-user denial", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Valid create by Alice
+  await assertSucceeds(aliceDb.collection("displays").doc("disp_1").set(validDisplayPayload(ALICE_UID)));
+
+  // Reject @DocumentId 'id' inside payload
+  await assertFails(
+    aliceDb.collection("displays").doc("disp_2").set(validDisplayPayload(ALICE_UID, { id: "disp_2" }))
+  );
+
+  // Reject spoofing ownerId or starting cheerCount > 0
+  await assertFails(
+    aliceDb.collection("displays").doc("disp_3").set(validDisplayPayload(BOB_UID))
+  );
+  await assertFails(
+    aliceDb.collection("displays").doc("disp_4").set(validDisplayPayload(ALICE_UID, { cheerCount: 50 }))
+  );
+
+  // Reject future timestamp
+  await assertFails(
+    aliceDb.collection("displays").doc("disp_5").set(
+      validDisplayPayload(ALICE_UID, { createdAt: new Date(Date.now() + 60000) })
+    )
+  );
+
+  // Alice updates her own display (activeTonight toggle + title)
+  await assertSucceeds(
+    aliceDb.collection("displays").doc("disp_1").update({
+      activeTonight: false,
+      title: "The Miller Holiday Show",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Bob CANNOT edit Alice's display title or delete it
+  await assertFails(
+    bobDb.collection("displays").doc("disp_1").update({
+      title: "Hijacked",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(bobDb.collection("displays").doc("disp_1").delete());
+
+  // Bob CAN increment cheerCount by exactly +1 on PUBLIC display
+  await assertSucceeds(
+    bobDb.collection("displays").doc("disp_1").update({
+      cheerCount: 1,
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+
+  // Bob CANNOT jump cheerCount by +10
+  await assertFails(
+    bobDb.collection("displays").doc("disp_1").update({
+      cheerCount: 11,
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Client queries: filtered visibility == PUBLIC succeeds; unfiltered list fails
+  await assertSucceeds(aliceDb.collection("displays").where("visibility", "==", "PUBLIC").get());
+  await assertSucceeds(aliceDb.collection("displays").where("ownerId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("displays").get());
+
+  // Owner can delete their own display
+  await assertSucceeds(aliceDb.collection("displays").doc("disp_1").delete());
+});
+
+test("Private display visibility: only owner can read private display", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("displays").doc("priv_1").set(
+      validDisplayPayload(ALICE_UID, { visibility: "PRIVATE" })
+    );
+  });
+
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertSucceeds(aliceDb.collection("displays").doc("priv_1").get());
+  await assertSucceeds(aliceDb.collection("displays").where("ownerId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("displays").doc("priv_1").get());
+  await assertFails(bobDb.collection("displays").where("ownerId", "==", ALICE_UID).get());
+});
+
+test("Saved routes & favorites: strict per-user isolation and validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  // Alice creates a saved route
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("saved_routes").doc("route_1")
+      .set(validSavedRoutePayload(ALICE_UID))
+  );
+
+  // Reject route with fewer than 2 stops
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("saved_routes").doc("route_bad")
+      .set(validSavedRoutePayload(ALICE_UID, { stopIds: ["only_one"], stopTitles: ["One"] }))
+  );
+
+  // Alice lists her own routes
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).collection("saved_routes").get());
+
+  // Alice updates route name
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("saved_routes").doc("route_1")
+      .update({ name: "Saturday Cocoa Loop", updatedAt: new Date(Date.now() - 200) })
+  );
+
+  // Bob cannot read or write Alice's routes
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("saved_routes").get());
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("saved_routes").doc("route_1").delete()
+  );
+
+  // Favorites
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("disp_1").set({
+      userId: ALICE_UID,
+      displayId: "disp_1",
+      createdAt: new Date(Date.now() - 1000),
+    })
+  );
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).collection("favorites").get());
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("favorites").doc("disp_1").delete()
+  );
+});
+
+test("User profiles: strict owner-only access", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "The Miller Family",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(aliceDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").get());
+});
+
+test("Address photos: community uploads on public/showcase addresses, private denial, and deletion", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+  const sampleB64 = "A".repeat(120);
+
+  await assertSucceeds(aliceDb.collection("displays").doc("pub_1").set(validDisplayPayload(ALICE_UID)));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("displays").doc("priv_1").set(
+      validDisplayPayload(ALICE_UID, { visibility: "PRIVATE" })
+    );
+  });
+
+  // Unauthenticated cannot read or upload photos
+  await assertFails(unauthDb.collection("displays").doc("pub_1").collection("photos").get());
+
+  // Bob can upload a photo to Alice's public display
+  await assertSucceeds(
+    bobDb.collection("displays").doc("pub_1").collection("photos").doc("photo_1").set({
+      displayId: "pub_1",
+      uploaderId: BOB_UID,
+      uploaderName: "Bob Family",
+      caption: "Loved the glowing arches!",
+      imageBase64: sampleB64,
+      createdAt: now,
+    })
+  );
+
+  // Any signed-in user can also upload a photo to a showcase seed address
+  await assertSucceeds(
+    bobDb.collection("displays").doc("showcase_candy_cane_court").collection("photos").doc("photo_sc1").set({
+      displayId: "showcase_candy_cane_court",
+      uploaderId: BOB_UID,
+      uploaderName: "Bob Family",
+      caption: "88.5 FM sounded crisp!",
+      imageBase64: sampleB64,
+      createdAt: now,
+    })
+  );
+
+  // Bob CANNOT upload or read photos on Alice's PRIVATE display
+  await assertFails(bobDb.collection("displays").doc("priv_1").collection("photos").get());
+  await assertFails(
+    bobDb.collection("displays").doc("priv_1").collection("photos").doc("photo_2").set({
+      displayId: "priv_1",
+      uploaderId: BOB_UID,
+      uploaderName: "Bob",
+      caption: "Sneaky",
+      imageBase64: sampleB64,
+      createdAt: now,
+    })
+  );
+
+  // Reject oversized imageBase64 or spoofed uploaderId
+  await assertFails(
+    bobDb.collection("displays").doc("pub_1").collection("photos").doc("photo_big").set({
+      displayId: "pub_1",
+      uploaderId: BOB_UID,
+      uploaderName: "Bob",
+      caption: "Too large",
+      imageBase64: "A".repeat(360000),
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("displays").doc("pub_1").collection("photos").doc("photo_spoof").set({
+      displayId: "pub_1",
+      uploaderId: ALICE_UID,
+      uploaderName: "Alice",
+      caption: "Spoofed",
+      imageBase64: sampleB64,
+      createdAt: now,
+    })
+  );
+
+  // Homeowner Alice can moderate/delete Bob's photo on her display, and Bob can delete his own showcase photo
+  await assertSucceeds(aliceDb.collection("displays").doc("pub_1").collection("photos").doc("photo_1").delete());
+  await assertSucceeds(
+    bobDb.collection("displays").doc("showcase_candy_cane_court").collection("photos").doc("photo_sc1").delete()
+  );
+});
+
+test("Paid attractions & Santa activities: category, ticket price, and HTTPS URL validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("displays").doc("paid_1").set(
+      validDisplayPayload(ALICE_UID, {
+        title: "Jacksonville Arboretum Lights",
+        listingCategory: "TICKETED_ATTRACTION",
+        admissionType: "PAID",
+        ticketPriceLabel: "$18-$28 Timed Entry",
+        bookingUrl: "https://www.jacksonvillearboretum.org",
+      })
+    )
+  );
+
+  // Reject non-HTTPS booking URLs
+  await assertFails(
+    aliceDb.collection("displays").doc("paid_bad_url").set(
+      validDisplayPayload(ALICE_UID, {
+        listingCategory: "SANTA_ACTIVITY",
+        admissionType: "PAID",
+        bookingUrl: "http://insecure.example.com",
+      })
+    )
+  );
+});

@@ -1,0 +1,306 @@
+{
+  "entities": {
+    "LightDisplay": {
+      "title": "LightDisplay",
+      "description": "A family-friendly Christmas light display location on the community map.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Authenticated UID of the homeowner or contributor who registered the display."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"],
+          "description": "Controls whether the display appears on the public family light map."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display name such as 'The Miller Winter Wonderland'."
+        },
+        "addressLabel": {
+          "type": "string",
+          "description": "Public street address or block for driving directions."
+        },
+        "neighborhood": {
+          "type": "string",
+          "description": "Neighborhood or area name."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude coordinate (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude coordinate (-180 to 180)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Family notes about the lights, music, or features."
+        },
+        "styleTag": {
+          "type": "string",
+          "enum": ["MUSIC_SYNC", "CLASSIC_WARM", "WONDERLAND", "INFLATABLES", "INTERACTIVE"],
+          "description": "Primary Christmas light theme."
+        },
+        "listingCategory": {
+          "type": "string",
+          "enum": ["NEIGHBORHOOD_HOME", "BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"],
+          "description": "Category distinguishing neighborhood homes, big civic displays, ticketed attractions, and Santa/holiday activities."
+        },
+        "admissionType": {
+          "type": "string",
+          "enum": ["FREE", "PAID", "DONATION"],
+          "description": "Whether the stop is free, paid/ticketed, or donation-based."
+        },
+        "ticketPriceLabel": {
+          "type": "string",
+          "description": "Optional admission summary such as '$18-$28 Timed Entry' or 'Free Santa Photo'."
+        },
+        "bookingUrl": {
+          "type": "string",
+          "description": "Optional official HTTPS tickets or event info link."
+        },
+        "radioFrequency": {
+          "type": "string",
+          "description": "Optional FM radio station frequency for synchronized music displays."
+        },
+        "viewingHours": {
+          "type": "string",
+          "description": "Human-readable evening viewing schedule."
+        },
+        "startHour24": {
+          "type": "integer",
+          "description": "Opening hour in 24-hour local time (0-23)."
+        },
+        "endHour24": {
+          "type": "integer",
+          "description": "Lights-out hour in 24-hour local time (1-24)."
+        },
+        "kidFriendly": {
+          "type": "boolean",
+          "description": "Whether the display is especially great for young kids."
+        },
+        "walkThrough": {
+          "type": "boolean",
+          "description": "Whether families can park and walk through."
+        },
+        "activeTonight": {
+          "type": "boolean",
+          "description": "Whether the homeowner has the lights turned on tonight."
+        },
+        "photoPreset": {
+          "type": "string",
+          "enum": ["MUSIC", "CLASSIC", "WONDERLAND", "NONE"],
+          "description": "Bundled visual theme artwork identifier."
+        },
+        "cheerCount": {
+          "type": "integer",
+          "description": "Number of family cheers/hearts received."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when registered (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "ownerId",
+        "visibility",
+        "title",
+        "addressLabel",
+        "neighborhood",
+        "latitude",
+        "longitude",
+        "description",
+        "styleTag",
+        "viewingHours",
+        "startHour24",
+        "endHour24",
+        "kidFriendly",
+        "walkThrough",
+        "activeTonight",
+        "photoPreset",
+        "cheerCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SavedRoute": {
+      "title": "SavedRoute",
+      "description": "An optimized evening driving route saved by a family.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Custom route title."
+        },
+        "stopIds": {
+          "type": "array",
+          "description": "Ordered list of display IDs in sequential visit order."
+        },
+        "stopTitles": {
+          "type": "array",
+          "description": "Ordered list of display titles matching stopIds."
+        },
+        "roundTrip": {
+          "type": "boolean",
+          "description": "Whether the route loops back to the starting point."
+        },
+        "totalDistanceMiles": {
+          "type": "number",
+          "description": "Estimated total driving distance in miles."
+        },
+        "totalDriveMinutes": {
+          "type": "integer",
+          "description": "Estimated driving duration in minutes."
+        },
+        "dwellMinutesPerStop": {
+          "type": "integer",
+          "description": "Planned viewing minutes per house."
+        },
+        "encodedPolyline": {
+          "type": "string",
+          "description": "Optional encoded road polyline from Google Routes API."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when created (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when updated (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "stopIds",
+        "stopTitles",
+        "roundTrip",
+        "totalDistanceMiles",
+        "totalDriveMinutes",
+        "dwellMinutesPerStop",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FavoriteDisplay": {
+      "title": "FavoriteDisplay",
+      "description": "A bookmarked Christmas light display for a user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "displayId": {
+          "type": "string",
+          "description": "ID of the favorited LightDisplay."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when favorited (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayId", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private family profile and neighborhood preference.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Family or user display name."
+        },
+        "homeNeighborhood": {
+          "type": "string",
+          "description": "Optional preferred neighborhood."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "displayName", "createdAt", "updatedAt"]
+    },
+    "DisplayPhoto": {
+      "title": "DisplayPhoto",
+      "description": "A family-uploaded photo attached to a Christmas light display address.",
+      "type": "object",
+      "properties": {
+        "displayId": {
+          "type": "string",
+          "description": "ID of the parent LightDisplay or showcase address."
+        },
+        "uploaderId": {
+          "type": "string",
+          "description": "Authenticated UID of the family member who uploaded the photo."
+        },
+        "uploaderName": {
+          "type": "string",
+          "description": "Display name of the uploader."
+        },
+        "caption": {
+          "type": "string",
+          "description": "Optional short caption about the lights."
+        },
+        "imageBase64": {
+          "type": "string",
+          "description": "Compressed JPEG image encoded as Base64."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when uploaded."
+        }
+      },
+      "required": ["displayId", "uploaderId", "uploaderName", "caption", "imageBase64", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/displays/{displayId}": {
+      "schema": { "$ref": "#/entities/LightDisplay" },
+      "description": "Community Christmas light displays visible on the family map."
+    },
+    "/displays/{displayId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/DisplayPhoto" },
+      "description": "Community-uploaded photos attached to an address or display."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile documents."
+    },
+    "/users/{userId}/saved_routes/{routeId}": {
+      "schema": { "$ref": "#/entities/SavedRoute" },
+      "description": "User's saved evening Christmas light driving routes."
+    },
+    "/users/{userId}/favorites/{displayId}": {
+      "schema": { "$ref": "#/entities/FavoriteDisplay" },
+      "description": "User's favorited light displays."
+    }
+  }
+}

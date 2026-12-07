@@ -1,0 +1,253 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidLightDisplay(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 80 &&
+             data.addressLabel is string && data.addressLabel.size() >= 3 && data.addressLabel.size() <= 160 &&
+             data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 60 &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.description is string && data.description.size() <= 400 &&
+             data.styleTag in ['MUSIC_SYNC', 'CLASSIC_WARM', 'WONDERLAND', 'INFLATABLES', 'INTERACTIVE'] &&
+             (!('listingCategory' in data) || data.listingCategory in ['NEIGHBORHOOD_HOME', 'BIG_DISPLAY', 'TICKETED_ATTRACTION', 'SANTA_ACTIVITY']) &&
+             (!('admissionType' in data) || data.admissionType in ['FREE', 'PAID', 'DONATION']) &&
+             (!('ticketPriceLabel' in data) || (data.ticketPriceLabel is string && data.ticketPriceLabel.size() >= 1 && data.ticketPriceLabel.size() <= 40)) &&
+             (!('bookingUrl' in data) || (data.bookingUrl is string && data.bookingUrl.size() <= 200 && data.bookingUrl.matches('^https://.*'))) &&
+             (!('radioFrequency' in data) || (data.radioFrequency is string && data.radioFrequency.size() >= 1 && data.radioFrequency.size() <= 20)) &&
+             (!('whatToExpect' in data) || (data.whatToExpect is string && data.whatToExpect.size() <= 260)) &&
+             (!('parkingTip' in data) || (data.parkingTip is string && data.parkingTip.size() <= 160)) &&
+             data.viewingHours is string && data.viewingHours.size() >= 3 && data.viewingHours.size() <= 50 &&
+             data.startHour24 is int && data.startHour24 >= 0 && data.startHour24 <= 23 &&
+             data.endHour24 is int && data.endHour24 >= 1 && data.endHour24 <= 24 &&
+             data.kidFriendly is bool &&
+             data.walkThrough is bool &&
+             data.activeTonight is bool &&
+             data.photoPreset in ['MUSIC', 'CLASSIC', 'WONDERLAND', 'NONE'] &&
+             data.cheerCount is int && data.cheerCount >= 0 && data.cheerCount <= 1000000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSavedRoute(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.name is string && data.name.size() >= 2 && data.name.size() <= 80 &&
+             data.stopIds is list && data.stopIds.size() >= 2 && data.stopIds.size() <= 20 &&
+             data.stopIds[0] is string &&
+             data.stopTitles is list && data.stopTitles.size() >= 2 && data.stopTitles.size() <= 20 &&
+             data.stopTitles[0] is string &&
+             data.roundTrip is bool &&
+             data.totalDistanceMiles is number && data.totalDistanceMiles >= 0.0 && data.totalDistanceMiles <= 500.0 &&
+             data.totalDriveMinutes is int && data.totalDriveMinutes >= 0 && data.totalDriveMinutes <= 600 &&
+             data.dwellMinutesPerStop is int && data.dwellMinutesPerStop >= 0 && data.dwellMinutesPerStop <= 60 &&
+             (!('encodedPolyline' in data) || (data.encodedPolyline is string && data.encodedPolyline.size() <= 16000)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFavorite(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayId is string && isValidId(data.displayId) &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             (!('homeNeighborhood' in data) || (data.homeNeighborhood is string && data.homeNeighborhood.size() <= 60)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDisplayPhoto(data) {
+      return data.displayId is string && isValidId(data.displayId) &&
+             data.uploaderId is string && data.uploaderId.size() >= 1 && data.uploaderId.size() <= 128 &&
+             data.uploaderName is string && data.uploaderName.size() >= 1 && data.uploaderName.size() <= 60 &&
+             data.caption is string && data.caption.size() <= 120 &&
+             data.imageBase64 is string && data.imageBase64.size() >= 64 && data.imageBase64.size() <= 350000 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function canReadDisplayParent(displayId) {
+      return !exists(/databases/$(database)/documents/displays/$(displayId)) ||
+             get(/databases/$(database)/documents/displays/$(displayId)).data.visibility == 'PUBLIC' ||
+             get(/databases/$(database)/documents/displays/$(displayId)).data.ownerId == request.auth.uid;
+    }
+
+    // Community Christmas Light Displays
+    match /displays/{displayId} {
+      allow get: if isSignedIn() && isValidId(displayId) && (existing().visibility == 'PUBLIC' || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (existing().visibility == 'PUBLIC' || existing().ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(displayId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().cheerCount == 0 &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
+                         'latitude', 'longitude', 'description', 'styleTag', 'viewingHours',
+                         'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
+                         'activeTonight', 'photoPreset', 'cheerCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
+                         'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
+                         'admissionType', 'ticketPriceLabel', 'bookingUrl', 'radioFrequency',
+                         'whatToExpect', 'parkingTip',
+                         'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
+                         'activeTonight', 'photoPreset', 'cheerCount', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidLightDisplay(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(displayId) &&
+                       isValidLightDisplay(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().createdAt == existing().createdAt && (
+                         // Action 1: Owner edits display details or toggles activeTonight/visibility
+                         (
+                           existing().ownerId == request.auth.uid &&
+                           incoming().cheerCount == existing().cheerCount &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'visibility', 'title', 'addressLabel', 'neighborhood',
+                             'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
+                             'admissionType', 'ticketPriceLabel', 'bookingUrl', 'radioFrequency',
+                             'whatToExpect', 'parkingTip',
+                             'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
+                             'activeTonight', 'photoPreset', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Community family cheer increment (+1)
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           incoming().cheerCount == existing().cheerCount + 1 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['cheerCount', 'updatedAt'])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(displayId) && existing().ownerId == request.auth.uid;
+
+      match /photos/{photoId} {
+        allow get, list: if isSignedIn() && isValidId(displayId) && canReadDisplayParent(displayId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(displayId) &&
+                         isValidId(photoId) &&
+                         canReadDisplayParent(displayId) &&
+                         incoming().uploaderId == request.auth.uid &&
+                         incoming().displayId == displayId &&
+                         incoming().keys().hasAll(['displayId', 'uploaderId', 'uploaderName', 'caption', 'imageBase64', 'createdAt']) &&
+                         incoming().keys().hasOnly(['displayId', 'uploaderId', 'uploaderName', 'caption', 'imageBase64', 'createdAt']) &&
+                         isValidDisplayPhoto(incoming());
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(displayId) &&
+                         isValidId(photoId) && (
+                           existing().uploaderId == request.auth.uid ||
+                           (
+                             exists(/databases/$(database)/documents/displays/$(displayId)) &&
+                             get(/databases/$(database)/documents/displays/$(displayId)).data.ownerId == request.auth.uid
+                           )
+                         );
+      }
+    }
+
+    // Private User Profiles & User-Scoped Collections
+    match /users/{userId} {
+      allow get, list: if isOwner(userId);
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'homeNeighborhood', 'createdAt', 'updatedAt']) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'homeNeighborhood', 'updatedAt']);
+
+      allow delete: if isOwner(userId);
+
+      match /saved_routes/{routeId} {
+        allow get: if isOwner(userId) && isValidId(routeId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(routeId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'stopIds', 'stopTitles', 'roundTrip',
+                           'totalDistanceMiles', 'totalDriveMinutes', 'dwellMinutesPerStop',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'stopIds', 'stopTitles', 'roundTrip',
+                           'totalDistanceMiles', 'totalDriveMinutes', 'dwellMinutesPerStop',
+                           'encodedPolyline', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidSavedRoute(incoming());
+
+        allow update: if isOwner(userId) &&
+                         isValidId(routeId) &&
+                         isValidSavedRoute(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'name', 'stopIds', 'stopTitles', 'roundTrip',
+                           'totalDistanceMiles', 'totalDriveMinutes', 'dwellMinutesPerStop',
+                           'encodedPolyline', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(routeId);
+      }
+
+      match /favorites/{displayId} {
+        allow get: if isOwner(userId) && isValidId(displayId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(displayId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().displayId == displayId &&
+                         incoming().keys().hasAll(['userId', 'displayId', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayId', 'createdAt']) &&
+                         isValidFavorite(incoming());
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(displayId);
+      }
+    }
+  }
+}

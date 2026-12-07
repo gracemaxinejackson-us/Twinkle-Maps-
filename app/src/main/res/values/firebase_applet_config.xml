@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-twinklem-1f59e18c-4adf-4c83-8930-bcfff3e1b8ae</string>
+    <string name="recaptcha_site_key" translatable="false">6LewrUEuAAAAAOyZCM5KctECgc3LBBEzIxCApL3t</string>
+</resources>
