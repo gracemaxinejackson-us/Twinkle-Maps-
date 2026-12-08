@@ -601,3 +601,15 @@ input[type="search"], input[type="text"], textarea, select {
   .explore-layout:not(.show-list) .sidebar-panel { display: none; }
   .grid-2, .tags-grid { grid-template-columns: 1fr; }
 }
+
+/* High-visibility modal close buttons — must be easy to find to get back to the map */
+#closeDetailModalBtn, #closeCruisePinModalBtn {
+  background: var(--primary);
+  color: #fff;
+  border-color: transparent;
+  font-weight: 700;
+  padding: 8px 16px;
+}
+#closeDetailModalBtn:hover, #closeCruisePinModalBtn:hover {
+  background: var(--primary-hover);
+}
