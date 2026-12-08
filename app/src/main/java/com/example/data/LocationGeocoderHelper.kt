@@ -5,11 +5,18 @@ import android.content.Context
 import android.location.Address
 import android.location.Geocoder
 import android.os.Build
+import android.os.Looper
 import com.example.routing.MapPoint
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -41,6 +48,46 @@ class LocationGeocoderHelper(private val context: Context) {
         fresh?.let { MapPoint(it.latitude, it.longitude) }
       } catch (_: Exception) {
         null
+      }
+    }
+
+  @SuppressLint("MissingPermission")
+  fun observeLocationUpdates(
+    intervalMs: Long = 3500L,
+    minDistanceMeters: Float = 12f,
+  ): Flow<MapPoint> =
+    callbackFlow {
+      val request =
+        LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, intervalMs)
+          .setMinUpdateIntervalMillis(2000L)
+          .setMinUpdateDistanceMeters(minDistanceMeters)
+          .build()
+
+      val callback =
+        object : LocationCallback() {
+          override fun onLocationResult(result: LocationResult) {
+            val loc = result.lastLocation ?: return
+            trySend(MapPoint(loc.latitude, loc.longitude))
+          }
+        }
+
+      try {
+        fusedLocationClient.lastLocation.addOnSuccessListener { last ->
+          if (last != null) {
+            trySend(MapPoint(last.latitude, last.longitude))
+          }
+        }
+        fusedLocationClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
+      } catch (e: Exception) {
+        close(e)
+      }
+
+      awaitClose {
+        try {
+          fusedLocationClient.removeLocationUpdates(callback)
+        } catch (_: Exception) {
+          // Ignore teardown race
+        }
       }
     }
 

@@ -428,6 +428,42 @@ class TwinkleRepository(
     }
   }
 
+  suspend fun submitReport(
+    displayId: String,
+    reason: String,
+    details: String,
+  ): Result<String> {
+    var docPath = "reports"
+    return try {
+      val uid = requireUserId()
+      require(displayId.matches(Regex("^[a-zA-Z0-9_\\-]+$")) && displayId.length <= 128) {
+        "Invalid display ID."
+      }
+      val cleanReason = reason.trim().take(80)
+      require(cleanReason.length in 3..80) { "Please select a report reason." }
+      val cleanDetails = details.trim().take(300)
+      val docRef = db.collection("reports").document()
+      docPath = docRef.path
+      docRef
+        .set(
+          mapOf(
+            "reporterId" to uid,
+            "displayId" to displayId,
+            "reason" to cleanReason,
+            "details" to cleanDetails,
+            "createdAt" to FieldValue.serverTimestamp(),
+          )
+        )
+        .await()
+      Result.success(docRef.id)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.CREATE, docPath)
+      Result.failure(e)
+    }
+  }
+
   private fun validateDisplayFields(display: LightDisplay) {
     require(display.title.trim().length in 3..80) {
       "Display name must be between 3 and 80 characters."
@@ -440,6 +476,9 @@ class TwinkleRepository(
     }
     require(display.viewingHours.trim().length in 3..50) {
       "Viewing hours must be between 3 and 50 characters."
+    }
+    require(display.hostNote.orEmpty().trim().length <= 140) {
+      "Host note must be 140 characters or fewer."
     }
     require(display.latitude in -90.0..90.0 && display.longitude in -180.0..180.0) {
       "Please pick a valid map location."

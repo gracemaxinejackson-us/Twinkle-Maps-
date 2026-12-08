@@ -89,7 +89,7 @@ class HolidayAiService {
   private val tourSystemInstruction =
     content {
       text(
-        "You are TwinkleMap's holiday tour planner covering Jacksonville, Florida landmarks (like Disney Springs), and major U.S. cities. Pick only from the exact display IDs in the provided catalog. Keep suggested route stops in the same metro area unless the user asks for a multi-city road trip, and respect requests for free lights, paid/ticketed attractions, Santa photos, music-synced radio displays, or specific cities and neighborhoods."
+        "You are TwinkleMap's holiday tour planner covering Jacksonville, Florida landmarks (like Disney Springs), major U.S. cities, and Canada (especially Ontario). Pick only from the exact display IDs in the provided catalog. Keep suggested route stops in the same metro area unless the user asks for a multi-city road trip, and respect requests for free lights, paid/ticketed attractions, Santa photos, music-synced radio displays, or specific cities and neighborhoods."
       )
     }
 
@@ -190,8 +190,8 @@ class HolidayAiService {
     val catalogPrompt = buildString {
       appendLine("User request: $userRequest")
       appendLine()
-      appendLine("Available holiday displays across Jacksonville, Florida, Southeast, and major U.S. cities:")
-      displays.take(100).forEach { d ->
+      appendLine("Available holiday displays across Jacksonville, Florida, major U.S. cities, and Canada:")
+      displays.take(120).forEach { d ->
         val admission = d.ticketPriceLabel?.takeIf { it.isNotBlank() } ?: d.resolvedAdmission.label
         val radio = d.radioFrequency?.takeIf { it.isNotBlank() } ?: "none"
         appendLine(

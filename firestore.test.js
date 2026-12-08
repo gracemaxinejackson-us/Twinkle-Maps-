@@ -349,3 +349,104 @@ test("Paid attractions & Santa activities: category, ticket price, and HTTPS URL
     )
   );
 });
+
+test("Host privacy opt-in, approach options, day badges, tags, and 140-char hostNote validation", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("displays").doc("host_opt_1").set(
+      validDisplayPayload(ALICE_UID, {
+        showLocationPublicly: true,
+        approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+        openChristmasEve: true,
+        openChristmasDay: true,
+        communityTags: ["PANTRY_STOCKED", "LITTLE_FREE_LIBRARY", "LOCAL_GOODS"],
+        hostNote: "Warm cider table open until 9 PM; bring a neighbor!",
+        featuredRequested: true,
+      })
+    )
+  );
+
+  // Reject hostNote longer than 140 characters
+  await assertFails(
+    aliceDb.collection("displays").doc("host_opt_too_long").set(
+      validDisplayPayload(ALICE_UID, {
+        hostNote: "A".repeat(141),
+      })
+    )
+  );
+
+  // Update approach options & note cleanly
+  await assertSucceeds(
+    aliceDb.collection("displays").doc("host_opt_1").update({
+      showLocationPublicly: false,
+      hostNote: "",
+      openChristmasDay: false,
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
+  // Community-spotted Drive-By Cheer display
+  await assertSucceeds(
+    aliceDb.collection("displays").doc("drive_by_cheer_1").set(
+      validDisplayPayload(ALICE_UID, {
+        title: "Sparkling Corner House",
+        listingCategory: "DRIVE_BY_CHEER",
+        admissionType: "FREE",
+        walkThrough: false,
+        showLocationPublicly: true,
+        approachOptions: ["VIEW_FROM_CAR"],
+        communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+      })
+    )
+  );
+});
+
+test("Safety reports: authenticated create, strict reporter isolation, immutable updates/deletes", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  // Unauthenticated report denied
+  await assertFails(
+    unauthDb.collection("reports").doc("rep_unauth").set({
+      reporterId: ALICE_UID,
+      displayId: "pub_1",
+      reason: "Safety concern",
+      details: "Test",
+      createdAt: now,
+    })
+  );
+
+  // Spoofed reporterId denied
+  await assertFails(
+    aliceDb.collection("reports").doc("rep_spoof").set({
+      reporterId: BOB_UID,
+      displayId: "pub_1",
+      reason: "Safety concern",
+      details: "Test",
+      createdAt: now,
+    })
+  );
+
+  // Valid report by Alice succeeds
+  await assertSucceeds(
+    aliceDb.collection("reports").doc("rep_1").set({
+      reporterId: ALICE_UID,
+      displayId: "pub_1",
+      reason: "Inappropriate content",
+      details: "Please review this listing.",
+      createdAt: now,
+    })
+  );
+
+  // Reporter can read own report; Bob cannot read/list/update/delete it
+  await assertSucceeds(aliceDb.collection("reports").doc("rep_1").get());
+  await assertSucceeds(aliceDb.collection("reports").where("reporterId", "==", ALICE_UID).get());
+  await assertFails(bobDb.collection("reports").doc("rep_1").get());
+  await assertFails(bobDb.collection("reports").get());
+  await assertFails(aliceDb.collection("reports").doc("rep_1").update({ reason: "Changed" }));
+  await assertFails(aliceDb.collection("reports").doc("rep_1").delete());
+});
+

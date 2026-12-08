@@ -555,6 +555,7 @@ private fun TwinkleMainScaffold(
                 viewModel.selectDisplay(stop.id)
                 navigateSingleTop(ExploreRoute)
               },
+              currentUserId = viewModel.currentUserId,
               isGuest = viewModel.isGuest,
               onRequireSignIn = viewModel::requestGuestSignInPrompt,
             )

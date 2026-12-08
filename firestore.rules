@@ -36,13 +36,20 @@ service cloud.firestore {
              data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
              data.description is string && data.description.size() <= 400 &&
              data.styleTag in ['MUSIC_SYNC', 'CLASSIC_WARM', 'WONDERLAND', 'INFLATABLES', 'INTERACTIVE'] &&
-             (!('listingCategory' in data) || data.listingCategory in ['NEIGHBORHOOD_HOME', 'BIG_DISPLAY', 'TICKETED_ATTRACTION', 'SANTA_ACTIVITY']) &&
+             (!('listingCategory' in data) || data.listingCategory in ['NEIGHBORHOOD_HOME', 'DRIVE_BY_CHEER', 'BIG_DISPLAY', 'TICKETED_ATTRACTION', 'SANTA_ACTIVITY']) &&
              (!('admissionType' in data) || data.admissionType in ['FREE', 'PAID', 'DONATION']) &&
              (!('ticketPriceLabel' in data) || (data.ticketPriceLabel is string && data.ticketPriceLabel.size() >= 1 && data.ticketPriceLabel.size() <= 40)) &&
              (!('bookingUrl' in data) || (data.bookingUrl is string && data.bookingUrl.size() <= 200 && data.bookingUrl.matches('^https://.*'))) &&
              (!('radioFrequency' in data) || (data.radioFrequency is string && data.radioFrequency.size() >= 1 && data.radioFrequency.size() <= 20)) &&
              (!('whatToExpect' in data) || (data.whatToExpect is string && data.whatToExpect.size() <= 260)) &&
              (!('parkingTip' in data) || (data.parkingTip is string && data.parkingTip.size() <= 160)) &&
+             (!('showLocationPublicly' in data) || data.showLocationPublicly is bool) &&
+             (!('approachOptions' in data) || (data.approachOptions is list && data.approachOptions.size() <= 5 && (data.approachOptions.size() == 0 || data.approachOptions[0] is string))) &&
+             (!('openChristmasEve' in data) || data.openChristmasEve is bool) &&
+             (!('openChristmasDay' in data) || data.openChristmasDay is bool) &&
+             (!('communityTags' in data) || (data.communityTags is list && data.communityTags.size() <= 8 && (data.communityTags.size() == 0 || data.communityTags[0] is string))) &&
+             (!('hostNote' in data) || (data.hostNote is string && data.hostNote.size() <= 140)) &&
+             (!('featuredRequested' in data) || data.featuredRequested is bool) &&
              data.viewingHours is string && data.viewingHours.size() >= 3 && data.viewingHours.size() <= 50 &&
              data.startHour24 is int && data.startHour24 >= 0 && data.startHour24 <= 23 &&
              data.endHour24 is int && data.endHour24 >= 1 && data.endHour24 <= 24 &&
@@ -53,6 +60,14 @@ service cloud.firestore {
              data.cheerCount is int && data.cheerCount >= 0 && data.cheerCount <= 1000000 &&
              data.createdAt is timestamp && data.createdAt <= request.time &&
              data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDisplayReport(data) {
+      return data.reporterId is string && data.reporterId.size() >= 1 && data.reporterId.size() <= 128 &&
+             data.displayId is string && isValidId(data.displayId) &&
+             data.reason is string && data.reason.size() >= 3 && data.reason.size() <= 80 &&
+             data.details is string && data.details.size() <= 300 &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
     }
 
     function isValidSavedRoute(data) {
@@ -120,6 +135,8 @@ service cloud.firestore {
                          'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
                          'admissionType', 'ticketPriceLabel', 'bookingUrl', 'radioFrequency',
                          'whatToExpect', 'parkingTip',
+                         'showLocationPublicly', 'approachOptions', 'openChristmasEve',
+                         'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested',
                          'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
                          'activeTonight', 'photoPreset', 'cheerCount', 'createdAt', 'updatedAt'
                        ]) &&
@@ -139,6 +156,8 @@ service cloud.firestore {
                              'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
                              'admissionType', 'ticketPriceLabel', 'bookingUrl', 'radioFrequency',
                              'whatToExpect', 'parkingTip',
+                             'showLocationPublicly', 'approachOptions', 'openChristmasEve',
+                             'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested',
                              'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
                              'activeTonight', 'photoPreset', 'updatedAt'
                            ])
@@ -178,6 +197,21 @@ service cloud.firestore {
                            )
                          );
       }
+    }
+
+    // Listing Safety & Policy Reports
+    match /reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().reporterId == request.auth.uid;
+      allow list: if isSignedIn() && existing().reporterId == request.auth.uid;
+
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       incoming().reporterId == request.auth.uid &&
+                       incoming().keys().hasAll(['reporterId', 'displayId', 'reason', 'details', 'createdAt']) &&
+                       incoming().keys().hasOnly(['reporterId', 'displayId', 'reason', 'details', 'createdAt']) &&
+                       isValidDisplayReport(incoming());
+
+      allow update, delete: if false;
     }
 
     // Private User Profiles & User-Scoped Collections

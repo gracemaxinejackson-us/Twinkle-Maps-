@@ -45,8 +45,8 @@
         },
         "listingCategory": {
           "type": "string",
-          "enum": ["NEIGHBORHOOD_HOME", "BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"],
-          "description": "Category distinguishing neighborhood homes, big civic displays, ticketed attractions, and Santa/holiday activities."
+          "enum": ["NEIGHBORHOOD_HOME", "DRIVE_BY_CHEER", "BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"],
+          "description": "Category distinguishing neighborhood homes, community drive-by cheers, big civic displays, ticketed attractions, and Santa/holiday activities."
         },
         "admissionType": {
           "type": "string",
@@ -97,6 +97,42 @@
         "cheerCount": {
           "type": "integer",
           "description": "Number of family cheers/hearts received."
+        },
+        "whatToExpect": {
+          "type": "string",
+          "description": "Optional highlights description for visitors."
+        },
+        "parkingTip": {
+          "type": "string",
+          "description": "Optional parking and traffic guidance."
+        },
+        "showLocationPublicly": {
+          "type": "boolean",
+          "description": "Host opt-in allowing exact address and approach options to be shown publicly."
+        },
+        "approachOptions": {
+          "type": "array",
+          "description": "Host-selected visitor approach options (VIEW_FROM_CAR, PARK_AND_WALK, ACCEPTING_CAROLERS)."
+        },
+        "openChristmasEve": {
+          "type": "boolean",
+          "description": "Whether the display is active on Christmas Eve (moon badge)."
+        },
+        "openChristmasDay": {
+          "type": "boolean",
+          "description": "Whether the display is active on Christmas Day (Christmas tree badge)."
+        },
+        "communityTags": {
+          "type": "array",
+          "description": "Community tags (drive-bys welcome, pantry box stocked, little free library, carolers welcome, local goods, Halloween on Christmas)."
+        },
+        "hostNote": {
+          "type": "string",
+          "description": "Optional host note up to 140 characters."
+        },
+        "featuredRequested": {
+          "type": "boolean",
+          "description": "Structure-only preview flag for future featured listing option (no payments)."
         },
         "createdAt": {
           "type": "string",
@@ -279,6 +315,35 @@
         }
       },
       "required": ["displayId", "uploaderId", "uploaderName", "caption", "imageBase64", "createdAt"]
+    },
+    "DisplayReport": {
+      "title": "DisplayReport",
+      "description": "Safety or policy report submitted by a user on a listing.",
+      "type": "object",
+      "properties": {
+        "reporterId": {
+          "type": "string",
+          "description": "Authenticated UID of the reporting user."
+        },
+        "displayId": {
+          "type": "string",
+          "description": "Target LightDisplay ID."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Report category/reason."
+        },
+        "details": {
+          "type": "string",
+          "description": "Optional explanation up to 300 characters."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when reported."
+        }
+      },
+      "required": ["reporterId", "displayId", "reason", "details", "createdAt"]
     }
   },
   "firestore": {
@@ -289,6 +354,10 @@
     "/displays/{displayId}/photos/{photoId}": {
       "schema": { "$ref": "#/entities/DisplayPhoto" },
       "description": "Community-uploaded photos attached to an address or display."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DisplayReport" },
+      "description": "Safety reports submitted for display listings."
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },

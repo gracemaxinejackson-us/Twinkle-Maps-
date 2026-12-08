@@ -8,9 +8,13 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.AiTourUiState
 import com.example.data.HolidayAiService
 import com.example.data.ImageCompressionHelper
+import com.example.data.LocationGeocoderHelper
 import com.example.data.PreferencesRepository
 import com.example.data.TwinkleRepository
 import com.example.model.AdmissionType
+import com.example.model.ApproachOption
+import com.example.model.CommunityTag
+import com.example.model.CruisePin
 import com.example.model.DisplayPhoto
 import com.example.model.DisplayStyle
 import com.example.model.LightDisplay
@@ -38,7 +42,13 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import java.util.Locale
+import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
 
 sealed interface UiState<out T> {
   data object Loading : UiState<Nothing>
@@ -51,12 +61,19 @@ sealed interface UiState<out T> {
 enum class DisplayFilter(val label: String) {
   ALL("All Spots"),
   FREE_LIGHTS("Free Lights"),
+  DRIVE_BY_CHEERS("Drive-By Cheers"),
   PAID_EVENTS("Paid / Tickets"),
   BIG_DISPLAYS("Big Displays"),
   SANTA_ACTIVITIES("Santa & Activities"),
   OPEN_NOW("Open Now"),
   MUSIC_SYNC("Music & Radio"),
   FAVORITES("Favorites"),
+}
+
+enum class DayFilter(val label: String) {
+  ALL("All Days"),
+  CHRISTMAS_EVE("🌙 Christmas Eve"),
+  CHRISTMAS_DAY("🎄 Christmas Day"),
 }
 
 data class HomeFormDraft(
@@ -82,6 +99,13 @@ data class HomeFormDraft(
   val activeTonight: Boolean = true,
   val photoPreset: PhotoPreset = PhotoPreset.CLASSIC,
   val pickedPhotoUri: Uri? = null,
+  val showLocationPublicly: Boolean = false,
+  val approachOptions: Set<ApproachOption> = emptySet(),
+  val openChristmasEve: Boolean = false,
+  val openChristmasDay: Boolean = false,
+  val communityTags: Set<CommunityTag> = emptySet(),
+  val hostNote: String = "",
+  val featuredRequested: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -104,6 +128,12 @@ class TwinkleViewModel(
 
   private val _activeFilter = MutableStateFlow(DisplayFilter.ALL)
   val activeFilter: StateFlow<DisplayFilter> = _activeFilter.asStateFlow()
+
+  private val _dayFilter = MutableStateFlow(DayFilter.ALL)
+  val dayFilter: StateFlow<DayFilter> = _dayFilter.asStateFlow()
+
+  private val _selectedTagFilters = MutableStateFlow<Set<CommunityTag>>(emptySet())
+  val selectedTagFilters: StateFlow<Set<CommunityTag>> = _selectedTagFilters.asStateFlow()
 
   private val _selectedDisplayId = MutableStateFlow<String?>(null)
   val selectedDisplayId: StateFlow<String?> = _selectedDisplayId.asStateFlow()
@@ -158,6 +188,18 @@ class TwinkleViewModel(
   private val _isPolishingDescription = MutableStateFlow(false)
   val isPolishingDescription: StateFlow<Boolean> = _isPolishingDescription.asStateFlow()
 
+  private val _cruiseModeActive = MutableStateFlow(false)
+  val cruiseModeActive: StateFlow<Boolean> = _cruiseModeActive.asStateFlow()
+
+  private val _cruiseTrailPoints = MutableStateFlow<List<MapPoint>>(emptyList())
+  val cruiseTrailPoints: StateFlow<List<MapPoint>> = _cruiseTrailPoints.asStateFlow()
+
+  private val _selectedCruisePinId = MutableStateFlow<String?>(null)
+  val selectedCruisePinId: StateFlow<String?> = _selectedCruisePinId.asStateFlow()
+
+  private val _isPublishingCruisePin = MutableStateFlow(false)
+  val isPublishingCruisePin: StateFlow<Boolean> = _isPublishingCruisePin.asStateFlow()
+
   private val _snackbarMessage = MutableStateFlow<String?>(null)
   val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -173,6 +215,27 @@ class TwinkleViewModel(
       scope = viewModelScope,
       started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
       initialValue = 8,
+    )
+
+  val blockedDisplayIds: StateFlow<Set<String>> =
+    preferences.blockedDisplayIds.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+      initialValue = emptySet(),
+    )
+
+  val dismissedInstallBanner: StateFlow<Boolean> =
+    preferences.dismissedInstallBanner.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+      initialValue = false,
+    )
+
+  val cruisePins: StateFlow<List<CruisePin>> =
+    preferences.cruisePins.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+      initialValue = emptyList(),
     )
 
   val selectedDisplayPhotos: StateFlow<List<DisplayPhoto>> =
@@ -319,26 +382,47 @@ class TwinkleViewModel(
       )
 
   val filteredDisplays: StateFlow<List<LightDisplay>> =
-    combine(allDisplays, _searchQuery, _activeFilter, favoriteIds) {
-        displays,
-        query,
-        filter,
-        favs ->
+    combine(
+        allDisplays,
+        _searchQuery,
+        _activeFilter,
+        favoriteIds,
+        blockedDisplayIds,
+        _dayFilter,
+        _selectedTagFilters,
+      ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val displays = args[0] as List<LightDisplay>
+        val query = args[1] as String
+        val filter = args[2] as DisplayFilter
+        @Suppress("UNCHECKED_CAST")
+        val favs = args[3] as Set<String>
+        @Suppress("UNCHECKED_CAST")
+        val blocked = args[4] as Set<String>
+        val day = args[5] as DayFilter
+        @Suppress("UNCHECKED_CAST")
+        val tags = args[6] as Set<CommunityTag>
+
         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val trimmed = query.trim().lowercase()
         displays.filter { item ->
+          if (item.id in blocked) return@filter false
+          val publicLoc = item.isLocationPublicFor(currentUserId)
           val matchesQuery =
             trimmed.isEmpty() ||
               item.title.lowercase().contains(trimmed) ||
               item.neighborhood.lowercase().contains(trimmed) ||
-              item.addressLabel.lowercase().contains(trimmed) ||
+              (publicLoc && item.addressLabel.lowercase().contains(trimmed)) ||
               item.displayStyle.label.lowercase().contains(trimmed) ||
               item.resolvedCategory.label.lowercase().contains(trimmed) ||
-              item.ticketPriceLabel.orEmpty().lowercase().contains(trimmed)
+              item.ticketPriceLabel.orEmpty().lowercase().contains(trimmed) ||
+              item.resolvedCommunityTags().any { it.label.lowercase().contains(trimmed) }
           val matchesFilter =
             when (filter) {
               DisplayFilter.ALL -> true
               DisplayFilter.FREE_LIGHTS -> !item.isPaidEvent
+              DisplayFilter.DRIVE_BY_CHEERS ->
+                item.resolvedCategory == ListingCategory.DRIVE_BY_CHEER
               DisplayFilter.PAID_EVENTS -> item.isPaidEvent
               DisplayFilter.BIG_DISPLAYS ->
                 item.resolvedCategory == ListingCategory.BIG_DISPLAY ||
@@ -350,7 +434,15 @@ class TwinkleViewModel(
                 item.displayStyle == DisplayStyle.MUSIC_SYNC || !item.radioFrequency.isNullOrBlank()
               DisplayFilter.FAVORITES -> item.id in favs
             }
-          matchesQuery && matchesFilter
+          val matchesDay =
+            when (day) {
+              DayFilter.ALL -> true
+              DayFilter.CHRISTMAS_EVE -> item.openChristmasEve
+              DayFilter.CHRISTMAS_DAY -> item.openChristmasDay
+            }
+          val itemTags = item.resolvedCommunityTags().toSet()
+          val matchesTags = tags.isEmpty() || tags.all { it in itemTags }
+          matchesQuery && matchesFilter && matchesDay && matchesTags
         }
       }
       .stateIn(
@@ -431,6 +523,289 @@ class TwinkleViewModel(
     _activeFilter.value = filter
   }
 
+  fun setDayFilter(day: DayFilter) {
+    _dayFilter.value = if (_dayFilter.value == day) DayFilter.ALL else day
+  }
+
+  fun toggleTagFilter(tag: CommunityTag) {
+    val next = _selectedTagFilters.value.toMutableSet()
+    if (tag in next) next.remove(tag) else next.add(tag)
+    _selectedTagFilters.value = next
+  }
+
+  fun blockDisplay(displayId: String, displayTitle: String) {
+    viewModelScope.launch {
+      preferences.blockDisplayId(displayId)
+      _selectedStopIds.value = _selectedStopIds.value.filterNot { it == displayId }
+      if (_selectedDisplayId.value == displayId) _selectedDisplayId.value = null
+      _snackbarMessage.value = "Blocked \"$displayTitle\". You can unblock anytime in My Lights."
+    }
+  }
+
+  fun unblockDisplay(displayId: String) {
+    viewModelScope.launch {
+      preferences.unblockDisplayId(displayId)
+      _snackbarMessage.value = "Listing unblocked."
+    }
+  }
+
+  fun reportDisplay(displayId: String, reason: String, details: String) {
+    if (isGuest) {
+      _guestPromptReason.value =
+        "Sign in with Google to submit a report to moderators, or tap Block on the listing to hide it immediately."
+      return
+    }
+    viewModelScope.launch {
+      repository
+        .submitReport(displayId = displayId, reason = reason, details = details)
+        .onSuccess {
+          _snackbarMessage.value = "Thank you — report submitted for review."
+        }
+        .onFailure { err ->
+          _snackbarMessage.value = err.localizedMessage ?: "Could not submit report."
+        }
+    }
+  }
+
+  fun dismissInstallBanner() {
+    viewModelScope.launch { preferences.setDismissedInstallBanner(true) }
+  }
+
+  fun setCruiseModeActive(enabled: Boolean) {
+    _cruiseModeActive.value = enabled
+    if (enabled) {
+      val seed = _currentLocation.value
+      if (seed != null && _cruiseTrailPoints.value.isEmpty()) {
+        _cruiseTrailPoints.value = listOf(seed)
+      }
+      _snackbarMessage.value =
+        "Cruise tracking started (in-app only). Tap Drop Pin when you pass pretty lights!"
+    } else {
+      _snackbarMessage.value = "Cruise tracking paused. Your dropped pins are saved on the map."
+    }
+  }
+
+  fun onLiveLocationTick(point: MapPoint) {
+    _currentLocation.value = point
+    if (!_cruiseModeActive.value) return
+    val currentTrail = _cruiseTrailPoints.value
+    val last = currentTrail.lastOrNull()
+    if (last == null || distanceMetersBetween(last, point) >= 12.0) {
+      _cruiseTrailPoints.value = (currentTrail + point).takeLast(500)
+    }
+  }
+
+  fun selectCruisePin(pinId: String?) {
+    _selectedCruisePinId.value = pinId
+  }
+
+  fun dropCruisePin(
+    locationHelper: LocationGeocoderHelper,
+    explicitPoint: MapPoint? = null,
+  ) {
+    viewModelScope.launch {
+      val loc = explicitPoint ?: _currentLocation.value ?: locationHelper.getCurrentLocation()
+      if (loc == null) {
+        _snackbarMessage.value = "Waiting for GPS fix — or tap Drop Pin again in a moment."
+        return@launch
+      }
+      _currentLocation.value = loc
+      val pinId = "pin_${UUID.randomUUID().toString().take(8)}"
+      val fallbackAddr = String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
+      val nextNumber = cruisePins.value.size + 1
+      val initialPin =
+        CruisePin(
+          id = pinId,
+          latitude = loc.latitude,
+          longitude = loc.longitude,
+          title = "Pretty Lights #$nextNumber",
+          addressLabel = fallbackAddr,
+          neighborhood = "Along Cruise",
+        )
+      val currentList = cruisePins.value + initialPin
+      preferences.saveCruisePins(currentList)
+      _snackbarMessage.value = "Dropped Cruise Pin #$nextNumber! Tap pin to save or share as Drive-By Cheer."
+
+      val rev = locationHelper.reverseGeocode(loc)
+      if (rev != null) {
+        val streetShort = rev.formattedAddress.substringBefore(",").trim().take(40)
+        val autoTitle =
+          if (streetShort.length >= 3) "Drive-By Cheer: $streetShort".take(80)
+          else initialPin.title
+        val updated =
+          cruisePins.value.map { existing ->
+            if (existing.id == pinId) {
+              existing.copy(
+                title = autoTitle,
+                addressLabel = rev.formattedAddress,
+                neighborhood = rev.neighborhood,
+              )
+            } else existing
+          }
+        preferences.saveCruisePins(updated)
+      }
+    }
+  }
+
+  fun updateCruisePin(pinId: String, title: String, note: String) {
+    viewModelScope.launch {
+      val cleanTitle = title.trim().take(80).ifBlank { "Spotted Holiday Lights" }
+      val cleanNote = note.trim().take(140)
+      val updated =
+        cruisePins.value.map { pin ->
+          if (pin.id == pinId) pin.copy(title = cleanTitle, note = cleanNote) else pin
+        }
+      preferences.saveCruisePins(updated)
+    }
+  }
+
+  fun removeCruisePin(pinId: String) {
+    viewModelScope.launch {
+      preferences.saveCruisePins(cruisePins.value.filterNot { it.id == pinId })
+      if (_selectedCruisePinId.value == pinId) _selectedCruisePinId.value = null
+      _snackbarMessage.value = "Cruise pin removed."
+    }
+  }
+
+  fun clearCruiseTrail() {
+    _cruiseTrailPoints.value = emptyList()
+  }
+
+  fun publishCruisePinAsDriveByCheer(
+    pin: CruisePin,
+    titleInput: String,
+    noteInput: String,
+    showLocationPublicly: Boolean,
+  ) {
+    if (!requireSignedInForAction("Sign in with Google to publish a Drive-By Cheer to TwinkleMap.")) {
+      return
+    }
+    if (!showLocationPublicly) {
+      _snackbarMessage.value =
+        "Check \"I agree to show this location publicly\" before publishing a street-view spot."
+      return
+    }
+    val cleanTitle = titleInput.trim().take(80)
+    if (cleanTitle.length < 3) {
+      _snackbarMessage.value = "Enter a name of at least 3 characters."
+      return
+    }
+    val cleanAddr =
+      pin.addressLabel.trim().take(160).ifBlank {
+        String.format(Locale.US, "%.4f, %.4f", pin.latitude, pin.longitude)
+      }
+    val cleanArea = pin.neighborhood.trim().take(60).ifBlank { "Spotted Route" }
+    val cleanNote = noteInput.trim().take(140)
+
+    viewModelScope.launch {
+      _isPublishingCruisePin.value = true
+      val model =
+        LightDisplay(
+          ownerId = currentUserId,
+          visibility = "PUBLIC",
+          title = cleanTitle,
+          addressLabel = cleanAddr,
+          neighborhood = cleanArea,
+          latitude = pin.latitude,
+          longitude = pin.longitude,
+          description =
+            cleanNote.ifBlank {
+              "Community Drive-By Cheer spotted from the street! Enjoy from your car and respect private property."
+            },
+          styleTag = DisplayStyle.CLASSIC_WARM.wireValue,
+          listingCategory = ListingCategory.DRIVE_BY_CHEER.wireValue,
+          admissionType = AdmissionType.FREE.wireValue,
+          viewingHours = "5:30 PM – 10:00 PM",
+          startHour24 = 17L,
+          endHour24 = 22L,
+          kidFriendly = true,
+          walkThrough = false,
+          activeTonight = true,
+          photoPreset = PhotoPreset.CLASSIC.wireValue,
+          showLocationPublicly = true,
+          approachOptions = listOf(ApproachOption.VIEW_FROM_CAR.wireValue),
+          communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
+          hostNote = cleanNote.ifBlank { null },
+        )
+      repository
+        .registerDisplay(model)
+        .onSuccess { newId ->
+          val updatedPins =
+            cruisePins.value.map { existing ->
+              if (existing.id == pin.id) {
+                existing.copy(
+                  title = cleanTitle,
+                  note = cleanNote,
+                  publishedDisplayId = newId,
+                )
+              } else existing
+            }
+          preferences.saveCruisePins(updatedPins)
+          _isPublishingCruisePin.value = false
+          _selectedCruisePinId.value = null
+          _selectedDisplayId.value = newId
+          _snackbarMessage.value = "Shared \"$cleanTitle\" as a Drive-By Cheer on TwinkleMap!"
+        }
+        .onFailure { err ->
+          _isPublishingCruisePin.value = false
+          _snackbarMessage.value = err.localizedMessage ?: "Failed to publish Drive-By Cheer."
+        }
+    }
+  }
+
+  fun startDriveByCheerFromCruisePin(pin: CruisePin) {
+    if (!requireSignedInForAction("Sign in with Google to add a Drive-By Cheer spot.")) return
+    val cleanAddr =
+      pin.addressLabel.trim().ifBlank {
+        String.format(Locale.US, "%.4f, %.4f", pin.latitude, pin.longitude)
+      }
+    _homeDraft.value =
+      HomeFormDraft(
+        title = pin.title.take(80),
+        addressLabel = cleanAddr.take(160),
+        neighborhood = pin.neighborhood.ifBlank { "Neighborhood" }.take(60),
+        latitude = pin.latitude,
+        longitude = pin.longitude,
+        description =
+          pin.note.trim().ifBlank {
+            "Community-spotted Drive-By Cheer! Admire slowly from the street."
+          },
+        category = ListingCategory.DRIVE_BY_CHEER,
+        admissionType = AdmissionType.FREE,
+        walkThrough = false,
+        showLocationPublicly = true,
+        approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
+        communityTags = setOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY),
+        hostNote = pin.note.trim().take(140),
+      )
+    _selectedCruisePinId.value = null
+  }
+
+  fun startNewDriveByCheerDraft() {
+    val cur = _homeDraft.value
+    _homeDraft.value =
+      cur.copy(
+        editingId = null,
+        category = ListingCategory.DRIVE_BY_CHEER,
+        admissionType = AdmissionType.FREE,
+        walkThrough = false,
+        approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
+        communityTags = cur.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY,
+      )
+  }
+
+  private fun distanceMetersBetween(a: MapPoint, b: MapPoint): Double {
+    val r = 6371000.0
+    val dLat = Math.toRadians(b.latitude - a.latitude)
+    val dLon = Math.toRadians(b.longitude - a.longitude)
+    val lat1 = Math.toRadians(a.latitude)
+    val lat2 = Math.toRadians(b.latitude)
+    val h =
+      sin(dLat / 2) * sin(dLat / 2) +
+        cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
+    return 2 * r * atan2(sqrt(h), sqrt(1 - h))
+  }
+
   fun selectDisplay(displayId: String?) {
     _selectedDisplayId.value = displayId
   }
@@ -457,9 +832,10 @@ class TwinkleViewModel(
     val anchor =
       _currentLocation.value
         ?: MapPoint(StarterDisplays.defaultCenterLat, StarterDisplays.defaultCenterLng)
+    val blocked = blockedDisplayIds.value
     val active =
       allDisplays.value
-        .filter { it.activeTonight }
+        .filter { it.activeTonight && it.id !in blocked }
         .sortedBy { display ->
           val dLat = display.latitude - anchor.latitude
           val dLng = display.longitude - anchor.longitude
@@ -816,6 +1192,13 @@ class TwinkleViewModel(
         walkThrough = display.walkThrough,
         activeTonight = display.activeTonight,
         photoPreset = display.resolvedPhotoPreset,
+        showLocationPublicly = display.showLocationPublicly,
+        approachOptions = display.resolvedApproachOptions().toSet(),
+        openChristmasEve = display.openChristmasEve,
+        openChristmasDay = display.openChristmasDay,
+        communityTags = display.resolvedCommunityTags().toSet(),
+        hostNote = display.hostNote.orEmpty(),
+        featuredRequested = display.featuredRequested,
       )
   }
 
@@ -830,6 +1213,7 @@ class TwinkleViewModel(
     val address = draft.addressLabel.trim()
     val neighborhood = draft.neighborhood.trim()
     val rawBooking = draft.bookingUrl.trim()
+    val cleanHostNote = draft.hostNote.trim().take(140)
     if (title.length < 3) {
       _snackbarMessage.value = "Please enter a display or event name (at least 3 characters)."
       return
@@ -850,6 +1234,8 @@ class TwinkleViewModel(
     val startStr = formatSimpleHour(draft.startHour24)
     val endStr = formatSimpleHour(draft.endHour24)
     val viewingHours = "$startStr – $endStr"
+    val syncedWalkThrough =
+      draft.walkThrough || ApproachOption.PARK_AND_WALK in draft.approachOptions
 
     val model =
       LightDisplay(
@@ -874,9 +1260,16 @@ class TwinkleViewModel(
         startHour24 = draft.startHour24.toLong(),
         endHour24 = draft.endHour24.toLong(),
         kidFriendly = draft.kidFriendly,
-        walkThrough = draft.walkThrough,
+        walkThrough = syncedWalkThrough,
         activeTonight = draft.activeTonight,
         photoPreset = draft.photoPreset.wireValue,
+        showLocationPublicly = draft.showLocationPublicly,
+        approachOptions = draft.approachOptions.map { it.wireValue },
+        openChristmasEve = draft.openChristmasEve,
+        openChristmasDay = draft.openChristmasDay,
+        communityTags = draft.communityTags.map { it.wireValue },
+        hostNote = cleanHostNote.ifBlank { null },
+        featuredRequested = draft.featuredRequested,
       )
 
     viewModelScope.launch {

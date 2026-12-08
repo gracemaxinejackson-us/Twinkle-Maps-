@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChildCare
@@ -43,10 +44,13 @@ import androidx.compose.material.icons.filled.Directions
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalParking
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Schedule
@@ -59,11 +63,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -88,6 +94,8 @@ import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.AdmissionType
+import com.example.model.ApproachOption
+import com.example.model.CommunityTag
 import com.example.model.DisplayPhoto
 import com.example.model.LightDisplay
 import com.example.model.ListingCategory
@@ -146,13 +154,35 @@ fun DisplayCard(
   display: LightDisplay,
   routeOrderNumber: Int?,
   isFavorite: Boolean,
+  currentUserId: String = "",
   onCardClick: () -> Unit,
   onToggleRoute: () -> Unit,
   onToggleFavorite: () -> Unit,
   onCheer: () -> Unit,
+  onReport: (String, String) -> Unit = { _, _ -> },
+  onBlock: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
-  val expectation = remember(display) { display.buildExpectationInfo() }
+  val locationPublic = display.isLocationPublicFor(currentUserId)
+  val expectation = remember(display, locationPublic) {
+    display.buildExpectationInfo(includeLocationAndApproach = locationPublic)
+  }
+  var showReportDialog by remember { mutableStateOf(false) }
+
+  if (showReportDialog) {
+    ReportListingDialog(
+      displayTitle = display.title,
+      onDismiss = { showReportDialog = false },
+      onSubmitReport = { reason, details ->
+        onReport(reason, details)
+        showReportDialog = false
+      },
+      onBlock = {
+        onBlock()
+        showReportDialog = false
+      },
+    )
+  }
   Card(
     shape = RoundedCornerShape(20.dp),
     colors =
@@ -270,7 +300,7 @@ fun DisplayCard(
             overflow = TextOverflow.Ellipsis,
           )
           Text(
-            text = "${display.neighborhood} • ${display.addressLabel}",
+            text = "${display.neighborhood} • ${display.visibleAddressFor(currentUserId)}",
             style = MaterialTheme.typography.bodySmall,
             color = Color(0xFFDCE6F5),
             maxLines = 1,
@@ -286,9 +316,11 @@ fun DisplayCard(
         ) {
           FeaturePill(
             icon =
-              if (display.resolvedCategory != ListingCategory.NEIGHBORHOOD_HOME)
-                Icons.Default.Celebration
-              else null,
+              when (display.resolvedCategory) {
+                ListingCategory.DRIVE_BY_CHEER -> Icons.Default.DirectionsCar
+                ListingCategory.NEIGHBORHOOD_HOME -> null
+                else -> Icons.Default.Celebration
+              },
             text = display.resolvedCategory.shortLabel,
           )
           FeaturePill(icon = null, text = display.displayStyle.shortLabel)
@@ -298,6 +330,21 @@ fun DisplayCard(
           }
           if (display.walkThrough) {
             FeaturePill(icon = Icons.AutoMirrored.Filled.DirectionsWalk, text = "Walk-Through")
+          }
+          if (display.openChristmasEve) {
+            FeaturePill(icon = null, text = "🌙 Christmas Eve")
+          }
+          if (display.openChristmasDay) {
+            FeaturePill(icon = null, text = "🎄 Christmas Day")
+          }
+          if (locationPublic && display.acceptsCarolers()) {
+            FeaturePill(
+              icon = Icons.Default.NotificationsActive,
+              text = "Accepting carolers (with adult)",
+            )
+          }
+          display.resolvedCommunityTags().forEach { tag ->
+            FeaturePill(icon = null, text = tag.shortLabel)
           }
         }
 
@@ -408,6 +455,49 @@ fun DisplayCard(
             }
           }
         }
+
+        Spacer(modifier = Modifier.height(6.dp))
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          TextButton(
+            onClick = { showReportDialog = true },
+            modifier = Modifier.height(48.dp).testTag("report_card_btn_${display.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Flag,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              "Report",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+
+          TextButton(
+            onClick = onBlock,
+            modifier = Modifier.height(48.dp).testTag("block_card_btn_${display.id}"),
+          ) {
+            Icon(
+              imageVector = Icons.Default.Block,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.tertiary,
+              modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+              "Block",
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.tertiary,
+            )
+          }
+        }
       }
     }
   }
@@ -459,11 +549,16 @@ fun DisplayDetailSheetContent(
   onToggleRoute: () -> Unit,
   onToggleFavorite: () -> Unit,
   onCheer: () -> Unit,
+  onReport: (String, String) -> Unit = { _, _ -> },
+  onBlock: () -> Unit = {},
   onRequireSignIn: (String) -> Unit = {},
   onDismiss: () -> Unit,
 ) {
   val context = LocalContext.current
-  val expectation = remember(display) { display.buildExpectationInfo() }
+  val locationPublic = display.isLocationPublicFor(currentUserId)
+  val expectation = remember(display, locationPublic) {
+    display.buildExpectationInfo(includeLocationAndApproach = locationPublic)
+  }
   val streetViewUrl =
     remember(display.latitude, display.longitude) {
       String.format(
@@ -476,6 +571,22 @@ fun DisplayDetailSheetContent(
   var pendingPhotoUri by remember { mutableStateOf<Uri?>(null) }
   var captionDraft by remember { mutableStateOf("") }
   var previewPhoto by remember { mutableStateOf<DisplayPhoto?>(null) }
+  var showReportDialog by remember { mutableStateOf(false) }
+
+  if (showReportDialog) {
+    ReportListingDialog(
+      displayTitle = display.title,
+      onDismiss = { showReportDialog = false },
+      onSubmitReport = { reason, details ->
+        onReport(reason, details)
+        showReportDialog = false
+      },
+      onBlock = {
+        onBlock()
+        showReportDialog = false
+      },
+    )
+  }
 
   val photoPickerLauncher =
     rememberLauncherForActivityResult(contract = ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -497,6 +608,11 @@ fun DisplayDetailSheetContent(
             contentDescription = "Selected photo preview",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxWidth().height(160.dp).clip(RoundedCornerShape(14.dp)),
+          )
+          Text(
+            text = "Safety rule: No photos of children. Upload light displays only.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.tertiary,
           )
           OutlinedTextField(
             value = captionDraft,
@@ -636,7 +752,7 @@ fun DisplayDetailSheetContent(
           color = Color.White,
         )
         Text(
-          text = "${display.neighborhood} • ${display.addressLabel}",
+          text = "${display.neighborhood} • ${display.visibleAddressFor(currentUserId)}",
           style = MaterialTheme.typography.bodySmall,
           color = Color(0xFFE0E8F5),
         )
@@ -664,6 +780,46 @@ fun DisplayDetailSheetContent(
       }
       if (display.walkThrough) {
         FeaturePill(icon = Icons.AutoMirrored.Filled.DirectionsWalk, text = "Walk-Through")
+      }
+      if (display.openChristmasEve) {
+        FeaturePill(icon = null, text = "🌙 Christmas Eve")
+      }
+      if (display.openChristmasDay) {
+        FeaturePill(icon = null, text = "🎄 Christmas Day")
+      }
+    }
+
+    if (display.resolvedCategory == ListingCategory.DRIVE_BY_CHEER) {
+      Spacer(modifier = Modifier.height(10.dp))
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text =
+            "Drive-By Cheer Spot: Pinned by an admiring passerby. Enjoy slowly from the public street and respect private property.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSecondaryContainer,
+          modifier = Modifier.padding(12.dp),
+        )
+      }
+    }
+
+    if (!locationPublic) {
+      Spacer(modifier = Modifier.height(10.dp))
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text =
+            "Host privacy active: exact street address and approach status stay hidden until the host agrees to show their location publicly.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onTertiaryContainer,
+          modifier = Modifier.padding(12.dp),
+        )
       }
     }
 
@@ -750,6 +906,175 @@ fun DisplayDetailSheetContent(
 
     Spacer(modifier = Modifier.height(14.dp))
 
+    // Community Details Card (Pantry & community info always free; full details unlocked by Google Sign-In)
+    val freeCommunityTags =
+      display.resolvedCommunityTags().filter {
+        it == CommunityTag.PANTRY_STOCKED || it == CommunityTag.LITTLE_FREE_LIBRARY
+      }
+    Card(
+      shape = RoundedCornerShape(18.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+      modifier = Modifier.fillMaxWidth().testTag("community_details_card"),
+    ) {
+      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(
+            text = "Community Details",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.secondaryContainer,
+          ) {
+            Text(
+              text = "Pantry & Community Free",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+        }
+
+        Text(
+          text = "Pantry boxes and community resource info are always free to view for everyone.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        if (freeCommunityTags.isNotEmpty()) {
+          FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            freeCommunityTags.forEach { tag ->
+              FeaturePill(icon = null, text = tag.label)
+            }
+          }
+        }
+
+        if (isGuest) {
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                  imageVector = Icons.Default.Lock,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                  text = "Sign in with Google to unlock full Community Details (host notes, caroling details, approach badges, cheers & photos).",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+              }
+              Button(
+                onClick = {
+                  onRequireSignIn("Sign in with Google to unlock Community Details on every display.")
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).testTag("unlock_community_details_btn"),
+              ) {
+                Text("Sign in with Google to Unlock")
+              }
+            }
+          }
+        } else {
+          if (locationPublic) {
+            val approaches = display.resolvedApproachOptions()
+            if (approaches.isNotEmpty()) {
+              Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                  text = "Approach & Etiquette",
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                approaches.forEach { option ->
+                  Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (option == ApproachOption.ACCEPTING_CAROLERS) {
+                      Icon(
+                        imageVector = Icons.Default.NotificationsActive,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                      text =
+                        if (option.note != null) "${option.label} — ${option.note}"
+                        else option.label,
+                      style = MaterialTheme.typography.bodySmall,
+                      color = MaterialTheme.colorScheme.onSurface,
+                    )
+                  }
+                }
+              }
+            }
+          }
+
+          val allTags = display.resolvedCommunityTags()
+          if (allTags.isNotEmpty()) {
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              allTags.forEach { tag ->
+                FeaturePill(icon = null, text = tag.label)
+              }
+            }
+          }
+
+          val note = display.hostNote?.trim().orEmpty()
+          if (note.isNotEmpty()) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Column(modifier = Modifier.padding(10.dp)) {
+                Text(
+                  text = "Host Note",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                  text = note,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+              }
+            }
+          }
+
+          if (display.resolvedApproachOptions().isEmpty() && allTags.isEmpty() && note.isEmpty()) {
+            Text(
+              text = "Community Details unlocked! No extra tags or host notes were added for this stop yet.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+        }
+      }
+    }
+
+    Spacer(modifier = Modifier.height(14.dp))
+
     // Address & Google Maps Photos Gallery + Upload Trigger
     Row(
       modifier = Modifier.fillMaxWidth(),
@@ -772,7 +1097,8 @@ fun DisplayDetailSheetContent(
 
       Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
-          onClick = { openExternalUrl(context, streetViewUrl) },
+          onClick = { if (locationPublic) openExternalUrl(context, streetViewUrl) },
+          enabled = locationPublic,
           shape = RoundedCornerShape(12.dp),
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
           modifier = Modifier.height(42.dp).testTag("open_street_view_btn"),
@@ -900,12 +1226,14 @@ fun DisplayDetailSheetContent(
 
       FilledTonalButton(
         onClick = {
+          if (!locationPublic) return@FilledTonalButton
           val uri =
             Uri.parse(
               "https://www.google.com/maps/dir/?api=1&destination=${display.latitude},${display.longitude}&travelmode=driving"
             )
           context.startActivity(Intent(Intent.ACTION_VIEW, uri))
         },
+        enabled = locationPublic,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.height(48.dp).testTag("detail_directions_btn"),
       ) {
@@ -979,7 +1307,7 @@ fun DisplayDetailSheetContent(
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
       FilledTonalButton(
-        onClick = { ShareHelper.shareDisplay(context, display) },
+        onClick = { ShareHelper.shareDisplay(context, display, currentUserId) },
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.weight(1f).height(48.dp).testTag("detail_share_btn"),
       ) {
@@ -1002,8 +1330,133 @@ fun DisplayDetailSheetContent(
         Text("Close")
       }
     }
+
+    Spacer(modifier = Modifier.height(14.dp))
+    HorizontalDivider()
+    Spacer(modifier = Modifier.height(12.dp))
+
+    // Safety Actions & Terms
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      OutlinedButton(
+        onClick = { showReportDialog = true },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_report_btn"),
+      ) {
+        Icon(Icons.Default.Flag, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Report")
+      }
+      OutlinedButton(
+        onClick = onBlock,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_block_btn"),
+      ) {
+        Icon(
+          Icons.Default.Block,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.tertiary,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Block", color = MaterialTheme.colorScheme.tertiary)
+      }
+    }
+
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+      text = "No photos of children. No real-time tracking. Pantry and community info always free to view.",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+      text = "Hosts are responsible for following local laws and rules for any food or goods they share or sell.",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
     Spacer(modifier = Modifier.height(12.dp))
   }
+}
+
+@Composable
+private fun ReportListingDialog(
+  displayTitle: String,
+  onDismiss: () -> Unit,
+  onSubmitReport: (String, String) -> Unit,
+  onBlock: () -> Unit,
+) {
+  val reasons =
+    remember {
+      listOf(
+        "Wrong or unsafe address",
+        "Photo safety concern (no photos of children)",
+        "Copyrighted characters or lyrics",
+        "Closed or no lights present",
+        "Other community concern",
+      )
+    }
+  var selectedReason by remember { mutableStateOf(reasons.first()) }
+  var details by remember { mutableStateOf("") }
+
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Safety: Report or Block") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+          text = "Report \"$displayTitle\" or block it from your map:",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        reasons.forEach { reason ->
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { selectedReason = reason }
+                .padding(vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            RadioButton(
+              selected = selectedReason == reason,
+              onClick = { selectedReason = reason },
+            )
+            Text(
+              text = reason,
+              style = MaterialTheme.typography.bodySmall,
+              modifier = Modifier.weight(1f),
+            )
+          }
+        }
+        OutlinedTextField(
+          value = details,
+          onValueChange = { if (it.length <= 300) details = it },
+          label = { Text("Optional details") },
+          maxLines = 3,
+          modifier = Modifier.fillMaxWidth().testTag("report_details_input"),
+        )
+      }
+    },
+    confirmButton = {
+      Button(
+        onClick = { onSubmitReport(selectedReason, details) },
+        modifier = Modifier.testTag("confirm_report_btn"),
+      ) {
+        Text("Submit Report")
+      }
+    },
+    dismissButton = {
+      Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        TextButton(onClick = onBlock) {
+          Text("Block", color = MaterialTheme.colorScheme.tertiary)
+        }
+        TextButton(onClick = onDismiss) { Text("Cancel") }
+      }
+    },
+  )
 }
 
 @Composable

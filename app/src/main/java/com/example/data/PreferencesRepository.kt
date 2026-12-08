@@ -8,11 +8,15 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.CruisePin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.io.File
 
 private val Context.twinkleDataStore: DataStore<Preferences> by
@@ -26,6 +30,22 @@ class PreferencesRepository(private val context: Context) {
 
   val dwellMinutes: Flow<Int> =
     appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_DWELL_MINUTES] ?: 8 }
+
+  val blockedDisplayIds: Flow<Set<String>> =
+    appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_BLOCKED_DISPLAYS] ?: emptySet() }
+
+  val dismissedInstallBanner: Flow<Boolean> =
+    appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_DISMISSED_INSTALL_BANNER] ?: false }
+
+  val cruisePins: Flow<List<CruisePin>> =
+    appContext.twinkleDataStore.data.map { prefs ->
+      val raw = prefs[KEY_CRUISE_PINS] ?: return@map emptyList()
+      try {
+        cruiseJson.decodeFromString<List<CruisePin>>(raw)
+      } catch (_: Exception) {
+        emptyList()
+      }
+    }
 
   val localPhotosMap: Flow<Map<String, String>> =
     appContext.twinkleDataStore.data.map { prefs ->
@@ -42,6 +62,30 @@ class PreferencesRepository(private val context: Context) {
 
   suspend fun setDwellMinutes(minutes: Int) {
     appContext.twinkleDataStore.edit { it[KEY_DWELL_MINUTES] = minutes.coerceIn(2, 30) }
+  }
+
+  suspend fun blockDisplayId(displayId: String) {
+    if (displayId.isBlank()) return
+    appContext.twinkleDataStore.edit { prefs ->
+      val current = prefs[KEY_BLOCKED_DISPLAYS] ?: emptySet()
+      prefs[KEY_BLOCKED_DISPLAYS] = current + displayId
+    }
+  }
+
+  suspend fun unblockDisplayId(displayId: String) {
+    appContext.twinkleDataStore.edit { prefs ->
+      val current = prefs[KEY_BLOCKED_DISPLAYS] ?: emptySet()
+      prefs[KEY_BLOCKED_DISPLAYS] = current - displayId
+    }
+  }
+
+  suspend fun setDismissedInstallBanner(dismissed: Boolean) {
+    appContext.twinkleDataStore.edit { it[KEY_DISMISSED_INSTALL_BANNER] = dismissed }
+  }
+
+  suspend fun saveCruisePins(pins: List<CruisePin>) {
+    val encoded = cruiseJson.encodeToString(pins.take(60))
+    appContext.twinkleDataStore.edit { it[KEY_CRUISE_PINS] = encoded }
   }
 
   suspend fun saveLocalPhotoForDisplay(displayId: String, sourceUri: Uri): String? =
@@ -63,8 +107,12 @@ class PreferencesRepository(private val context: Context) {
     }
 
   private companion object {
+    val cruiseJson = Json { ignoreUnknownKeys = true }
     val KEY_NIGHT_MAP_STYLE = booleanPreferencesKey("night_map_style")
     val KEY_DWELL_MINUTES = intPreferencesKey("dwell_minutes")
+    val KEY_BLOCKED_DISPLAYS = stringSetPreferencesKey("blocked_display_ids")
+    val KEY_DISMISSED_INSTALL_BANNER = booleanPreferencesKey("dismissed_install_banner")
+    val KEY_CRUISE_PINS = stringPreferencesKey("cruise_pins_json")
     const val PREFIX_PHOTO = "photo_path_"
   }
 }

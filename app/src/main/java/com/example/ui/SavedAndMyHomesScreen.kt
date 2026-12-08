@@ -23,9 +23,12 @@ import androidx.compose.material.icons.filled.AddHome
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -38,8 +41,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +77,24 @@ fun SavedAndMyHomesScreen(
   val myDisplaysState by viewModel.myDisplaysState.collectAsStateWithLifecycle()
   val savedRoutesState by viewModel.savedRoutesState.collectAsStateWithLifecycle()
   val allDisplays by viewModel.allDisplays.collectAsStateWithLifecycle()
+  val blockedIds by viewModel.blockedDisplayIds.collectAsStateWithLifecycle()
+
+  var showSupportDialog by remember { mutableStateOf(false) }
+
+  if (showSupportDialog) {
+    AlertDialog(
+      onDismissRequest = { showSupportDialog = false },
+      title = { Text("Support the Map (Structure Only)") },
+      text = {
+        Text(
+          "Community tips are not enabled yet. This button is a layout preview only — TwinkleMap is free to use with no payments or ads."
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = { showSupportDialog = false }) { Text("Close") }
+      },
+    )
+  }
 
   val isGuest = viewModel.isGuest
   val user = Firebase.auth.currentUser
@@ -147,14 +172,14 @@ fun SavedAndMyHomesScreen(
         ) {
           Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-              text = "Share Jacksonville Light Map",
+              text = "Share TwinkleMap",
               style = MaterialTheme.typography.titleMedium,
               fontWeight = FontWeight.Bold,
               color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
             Text(
               text =
-                "Friends asking where the best Jacksonville lights are? Send them the Google Play link for TwinkleMap so they can browse spots and build a route.",
+                "Sharing free Christmas lights across Jacksonville, major U.S. cities, Canada, and Ontario? Send friends the TwinkleMap link so they can browse spots and build a route.",
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
             )
@@ -198,6 +223,47 @@ fun SavedAndMyHomesScreen(
                 Spacer(modifier = Modifier.width(6.dp))
                 Text("Share App")
               }
+            }
+          }
+        }
+      }
+
+      item {
+        Card(
+          shape = RoundedCornerShape(20.dp),
+          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+          modifier = Modifier.fillMaxWidth().testTag("support_map_card"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Support the Map (Preview)",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = "Tip slot structure only — no payments active",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            FilledTonalButton(
+              onClick = { showSupportDialog = true },
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.height(48.dp).testTag("support_map_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.FavoriteBorder,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Support the Map")
             }
           }
         }
@@ -451,6 +517,46 @@ fun SavedAndMyHomesScreen(
                     }
                   }
                 }
+              }
+            }
+          }
+        }
+      }
+
+      if (blockedIds.isNotEmpty()) {
+        item {
+          Spacer(modifier = Modifier.height(6.dp))
+          Text(
+            text = "Blocked Listings (${blockedIds.size})",
+            style = MaterialTheme.typography.titleMedium,
+          )
+        }
+        items(blockedIds.toList(), key = { "blocked_$it" }) { blockedId ->
+          val title = allDisplays.firstOrNull { it.id == blockedId }?.title ?: blockedId
+          Card(
+            shape = RoundedCornerShape(14.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+              Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+              )
+              OutlinedButton(
+                onClick = { viewModel.unblockDisplay(blockedId) },
+                modifier = Modifier.height(48.dp).testTag("unblock_btn_$blockedId"),
+              ) {
+                Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Unblock")
               }
             }
           }

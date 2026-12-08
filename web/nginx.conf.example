@@ -1,0 +1,46 @@
+# Example nginx server block for TwinkleMap static website
+# Copy the contents of the /web folder to /var/www/twinklemap
+
+server {
+    listen 80;
+    server_name twinklemap.yourdomain.com;
+
+    # Redirect HTTP to HTTPS (HTTPS is required by browsers for GPS & Service Worker)
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name twinklemap.yourdomain.com;
+
+    # Your SSL certificate paths (e.g., Let's Encrypt / Certbot)
+    ssl_certificate     /etc/letsencrypt/live/twinklemap.yourdomain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/twinklemap.yourdomain.com/privkey.pem;
+
+    root /var/www/twinklemap;
+    index index.html;
+
+    gzip on;
+    gzip_types text/plain text/css application/javascript application/manifest+json image/svg+xml;
+
+    # Serve manifest with proper MIME type
+    types {
+        application/manifest+json webmanifest;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    # Cache static image assets for 30 days
+    location /assets/ {
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Keep service worker & config fresh
+    location ~* (sw\.js|firebase-config\.js)$ {
+        expires -1;
+        add_header Cache-Control "no-store, no-cache, must-revalidate";
+    }
+}

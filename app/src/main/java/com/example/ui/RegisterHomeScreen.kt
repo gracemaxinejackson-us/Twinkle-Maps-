@@ -25,16 +25,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilledTonalButton
@@ -59,6 +62,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -67,6 +71,8 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.LocationGeocoderHelper
 import com.example.model.AdmissionType
+import com.example.model.ApproachOption
+import com.example.model.CommunityTag
 import com.example.model.DisplayStyle
 import com.example.model.ListingCategory
 import com.example.model.PhotoPreset
@@ -333,6 +339,54 @@ fun RegisterHomeScreen(
         color = MaterialTheme.colorScheme.primary,
       )
 
+      Text("Who Are You Adding This For?", style = MaterialTheme.typography.titleSmall)
+      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(
+          selected = draft.category != ListingCategory.DRIVE_BY_CHEER,
+          onClick = {
+            if (draft.category == ListingCategory.DRIVE_BY_CHEER) {
+              viewModel.updateHomeDraft {
+                it.copy(category = ListingCategory.NEIGHBORHOOD_HOME)
+              }
+            }
+          },
+          label = { Text("Host / Event Organizer") },
+          modifier = Modifier.testTag("mode_host_chip"),
+        )
+        FilterChip(
+          selected = draft.category == ListingCategory.DRIVE_BY_CHEER,
+          onClick = {
+            viewModel.updateHomeDraft {
+              it.copy(
+                category = ListingCategory.DRIVE_BY_CHEER,
+                admissionType = AdmissionType.FREE,
+                walkThrough = false,
+                approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
+                communityTags = it.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY,
+              )
+            }
+          },
+          label = { Text("Drive-By Cheer (Not My House)") },
+          modifier = Modifier.testTag("mode_drive_by_cheer_chip"),
+        )
+      }
+
+      if (draft.category == ListingCategory.DRIVE_BY_CHEER) {
+        Surface(
+          shape = RoundedCornerShape(12.dp),
+          color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+          modifier = Modifier.fillMaxWidth().testTag("drive_by_cheer_banner"),
+        ) {
+          Text(
+            text =
+              "Loved someone else's lights? Pin it as a Drive-By Cheer so families can admire it from the public street (curbside view only — please respect private property).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.padding(12.dp),
+          )
+        }
+      }
+
       Text("Spot Type", style = MaterialTheme.typography.titleSmall)
       FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         ListingCategory.entries.forEach { cat ->
@@ -340,15 +394,31 @@ fun RegisterHomeScreen(
             selected = draft.category == cat,
             onClick = {
               val autoAdmission =
-                if (cat == ListingCategory.TICKETED_ATTRACTION) AdmissionType.PAID
-                else draft.admissionType
+                when (cat) {
+                  ListingCategory.TICKETED_ATTRACTION -> AdmissionType.PAID
+                  ListingCategory.DRIVE_BY_CHEER -> AdmissionType.FREE
+                  else -> draft.admissionType
+                }
               val autoWalk =
-                if (cat != ListingCategory.NEIGHBORHOOD_HOME) true else draft.walkThrough
+                when (cat) {
+                  ListingCategory.DRIVE_BY_CHEER -> false
+                  ListingCategory.NEIGHBORHOOD_HOME -> draft.walkThrough
+                  else -> true
+                }
+              val autoApproaches =
+                if (cat == ListingCategory.DRIVE_BY_CHEER) setOf(ApproachOption.VIEW_FROM_CAR)
+                else draft.approachOptions
+              val autoTags =
+                if (cat == ListingCategory.DRIVE_BY_CHEER)
+                  draft.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY
+                else draft.communityTags
               viewModel.updateHomeDraft {
                 it.copy(
                   category = cat,
                   admissionType = autoAdmission,
                   walkThrough = autoWalk,
+                  approachOptions = autoApproaches,
+                  communityTags = autoTags,
                 )
               }
             },
@@ -604,6 +674,260 @@ fun RegisterHomeScreen(
         }
       }
 
+      // 1. Public Location Consent
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Location & Approach Privacy",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          Row(
+            modifier =
+              Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .clickable {
+                  viewModel.updateHomeDraft {
+                    it.copy(showLocationPublicly = !it.showLocationPublicly)
+                  }
+                }
+                .padding(vertical = 4.dp)
+                .testTag("agree_show_location_row"),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Checkbox(
+              checked = draft.showLocationPublicly,
+              onCheckedChange = { checked ->
+                viewModel.updateHomeDraft { it.copy(showLocationPublicly = checked) }
+              },
+              modifier = Modifier.testTag("agree_show_location_checkbox"),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+              text = "I agree to show my location publicly.",
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+          Text(
+            text =
+              if (draft.category == ListingCategory.DRIVE_BY_CHEER) {
+                "Address and approach status stay hidden unless you check this box. For Drive-By Cheer spots, only pin displays clearly visible from the public street."
+              } else {
+                "Address and approach status stay hidden unless you check this box. Hosts can edit or remove their listing anytime."
+              },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      // 3. Approach Options
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = "Approach Options (pick any)",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          ApproachOption.entries.forEach { option ->
+            val checked = option in draft.approachOptions
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    viewModel.updateHomeDraft { current ->
+                      val next = current.approachOptions.toMutableSet()
+                      if (option in next) next.remove(option) else next.add(option)
+                      current.copy(approachOptions = next)
+                    }
+                  }
+                  .padding(vertical = 2.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Checkbox(
+                checked = checked,
+                onCheckedChange = { isChecked ->
+                  viewModel.updateHomeDraft { current ->
+                    val next = current.approachOptions.toMutableSet()
+                    if (isChecked) next.add(option) else next.remove(option)
+                    current.copy(approachOptions = next)
+                  }
+                },
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                  Text(text = option.label, style = MaterialTheme.typography.bodyMedium)
+                  if (option == ApproachOption.ACCEPTING_CAROLERS) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                      imageVector = Icons.Default.NotificationsActive,
+                      contentDescription = "Bell icon shown on map pin",
+                      tint = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                }
+                if (option.note != null) {
+                  Text(
+                    text = option.note,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.secondary,
+                  )
+                }
+              }
+            }
+          }
+          if (ApproachOption.ACCEPTING_CAROLERS in draft.approachOptions) {
+            Text(
+              text = "Shown on listing & bell pin: \"Groups with an adult, please.\"",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+        }
+      }
+
+      // 4. Day Badges
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = "Holiday Day Badges (pick one, both, or neither)",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+              selected = draft.openChristmasEve,
+              onClick = {
+                viewModel.updateHomeDraft { it.copy(openChristmasEve = !it.openChristmasEve) }
+              },
+              label = { Text("🌙 Christmas Eve") },
+            )
+            FilterChip(
+              selected = draft.openChristmasDay,
+              onClick = {
+                viewModel.updateHomeDraft { it.copy(openChristmasDay = !it.openChristmasDay) }
+              },
+              label = { Text("🎄 Christmas Day") },
+            )
+          }
+        }
+      }
+
+      // 5. Community Tags
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+          Text(
+            text = "Community Tags",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+          )
+          CommunityTag.entries.forEach { tag ->
+            val checked = tag in draft.communityTags
+            Row(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .clip(RoundedCornerShape(10.dp))
+                  .clickable {
+                    viewModel.updateHomeDraft { current ->
+                      val next = current.communityTags.toMutableSet()
+                      if (tag in next) next.remove(tag) else next.add(tag)
+                      current.copy(communityTags = next)
+                    }
+                  }
+                  .padding(vertical = 2.dp),
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Checkbox(
+                checked = checked,
+                onCheckedChange = { isChecked ->
+                  viewModel.updateHomeDraft { current ->
+                    val next = current.communityTags.toMutableSet()
+                    if (isChecked) next.add(tag) else next.remove(tag)
+                    current.copy(communityTags = next)
+                  }
+                },
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(text = tag.label, style = MaterialTheme.typography.bodyMedium)
+            }
+          }
+          Spacer(modifier = Modifier.height(4.dp))
+          Text(
+            text = "Original wording and art only, no copyrighted characters or song lyrics.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
+      }
+
+      // 6. Optional Note Field (max 140 characters)
+      OutlinedTextField(
+        value = draft.hostNote,
+        onValueChange = { v ->
+          if (v.length <= 140) viewModel.updateHomeDraft { it.copy(hostNote = v) }
+        },
+        label = { Text("Short Note to Visitors (optional, max 140 chars)") },
+        placeholder = { Text("e.g., Pantry shelf by mailbox, original hand-painted cutouts") },
+        supportingText = {
+          Text("${draft.hostNote.length}/140 • Original wording & art only")
+        },
+        minLines = 2,
+        maxLines = 3,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().testTag("home_host_note_input"),
+      )
+
+      // Structure-Only: Featured Listing Preview (No Payments)
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(
+              text = "Featured Listing (Preview • Coming Soon)",
+              style = MaterialTheme.typography.bodyMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = "Structure only — no payment required or collected.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+          }
+          Switch(
+            checked = draft.featuredRequested,
+            onCheckedChange = { c -> viewModel.updateHomeDraft { it.copy(featuredRequested = c) } },
+          )
+        }
+      }
+
       // Photo Picker (Zero-Permission Android Photo Picker — uploaded to Firestore for all families)
       Row(
         modifier = Modifier.fillMaxWidth(),
@@ -651,11 +975,25 @@ fun RegisterHomeScreen(
             )
           }
           Text(
-            text = "Street View link is automatically attached for visitors",
+            text = "Safety rule: No photos of children. Street View is attached only if location is public.",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
+      }
+
+      Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          text =
+            "Hosts are responsible for following local laws and rules for any food or goods they share or sell.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(12.dp),
+        )
       }
 
       Spacer(modifier = Modifier.height(6.dp))

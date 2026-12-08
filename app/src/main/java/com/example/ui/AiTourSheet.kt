@@ -81,7 +81,7 @@ fun AiTourSheetContent(
           style = MaterialTheme.typography.headlineSmall,
         )
         Text(
-          text = "Ask for a custom Jacksonville, Florida, or city lights tour",
+          text = "Ask for a custom Jacksonville, U.S., or Canada/Ontario lights tour",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

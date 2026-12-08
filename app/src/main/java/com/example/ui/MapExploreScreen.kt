@@ -21,10 +21,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Logout
@@ -34,17 +36,24 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
@@ -64,6 +74,7 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -85,6 +96,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.LocationGeocoderHelper
+import com.example.model.CommunityTag
+import com.example.model.CruisePin
 import com.example.model.LightDisplay
 import com.example.model.StarterDisplays
 import com.example.routing.MapPoint
@@ -92,6 +105,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,6 +130,9 @@ fun MapExploreScreen(
   val allDisplays by viewModel.allDisplays.collectAsStateWithLifecycle()
   val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
   val activeFilter by viewModel.activeFilter.collectAsStateWithLifecycle()
+  val dayFilter by viewModel.dayFilter.collectAsStateWithLifecycle()
+  val selectedTagFilters by viewModel.selectedTagFilters.collectAsStateWithLifecycle()
+  val dismissedInstallBanner by viewModel.dismissedInstallBanner.collectAsStateWithLifecycle()
   val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
   val selectedDisplayId by viewModel.selectedDisplayId.collectAsStateWithLifecycle()
   val selectedDisplayPhotos by viewModel.selectedDisplayPhotos.collectAsStateWithLifecycle()
@@ -134,11 +151,17 @@ fun MapExploreScreen(
   val visitedStopIds by viewModel.visitedStopIds.collectAsStateWithLifecycle()
   val nightMapStyle by viewModel.nightMapStyle.collectAsStateWithLifecycle()
   val aiTourState by viewModel.aiTourState.collectAsStateWithLifecycle()
+  val cruiseModeActive by viewModel.cruiseModeActive.collectAsStateWithLifecycle()
+  val cruiseTrailPoints by viewModel.cruiseTrailPoints.collectAsStateWithLifecycle()
+  val cruisePins by viewModel.cruisePins.collectAsStateWithLifecycle()
+  val selectedCruisePinId by viewModel.selectedCruisePinId.collectAsStateWithLifecycle()
+  val isPublishingCruisePin by viewModel.isPublishingCruisePin.collectAsStateWithLifecycle()
 
   var showListOnCompact by remember { mutableStateOf(false) }
   var showAiTourSheet by remember { mutableStateOf(false) }
   var widePanelTab by remember(initialPanelTab) { mutableIntStateOf(initialPanelTab) }
   var cameraCommand by remember { mutableStateOf<MapCameraCommand?>(null) }
+  var pendingStartCruise by remember { mutableStateOf(false) }
 
   var hasLocationPermission by remember {
     mutableStateOf(
@@ -161,17 +184,65 @@ fun MapExploreScreen(
         grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
           grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
       hasLocationPermission = granted
+      val startCruiseNow = pendingStartCruise
+      pendingStartCruise = false
       if (granted) {
+        if (startCruiseNow) {
+          viewModel.setCruiseModeActive(true)
+        }
         scope.launch {
           val loc = locationHelper.getCurrentLocation()
           if (loc != null) {
             viewModel.updateCurrentLocation(loc)
-            viewModel.setUseCurrentLocationStart(true)
-            issueCameraFocus(loc, 14.0)
+            if (startCruiseNow) {
+              viewModel.onLiveLocationTick(loc)
+              issueCameraFocus(loc, 15.2)
+            } else {
+              viewModel.setUseCurrentLocationStart(true)
+              issueCameraFocus(loc, 14.0)
+            }
           }
+        }
+      } else if (startCruiseNow) {
+        viewModel.showSnackbar("Location permission is needed for live Cruise & Drop Pins tracking.")
+      }
+    }
+
+  val onToggleCruiseMode: () -> Unit = {
+    if (cruiseModeActive) {
+      viewModel.setCruiseModeActive(false)
+    } else if (hasLocationPermission) {
+      viewModel.setCruiseModeActive(true)
+      scope.launch {
+        val loc = locationHelper.getCurrentLocation()
+        if (loc != null) {
+          viewModel.onLiveLocationTick(loc)
+          issueCameraFocus(loc, 15.2)
+        }
+      }
+    } else {
+      pendingStartCruise = true
+      locationPermissionLauncher.launch(
+        arrayOf(
+          Manifest.permission.ACCESS_COARSE_LOCATION,
+          Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+      )
+    }
+  }
+
+  LaunchedEffect(cruiseModeActive, hasLocationPermission) {
+    if (cruiseModeActive && hasLocationPermission) {
+      var focusedOnCruise = false
+      locationHelper.observeLocationUpdates().collect { point ->
+        viewModel.onLiveLocationTick(point)
+        if (!focusedOnCruise) {
+          focusedOnCruise = true
+          issueCameraFocus(point, 15.2)
         }
       }
     }
+  }
 
   val orderedStopIndexMap =
     remember(optimizedRoute, selectedStopIds) {
@@ -185,6 +256,8 @@ fun MapExploreScreen(
 
   val selectedDisplay =
     remember(selectedDisplayId, allDisplays) { allDisplays.firstOrNull { it.id == selectedDisplayId } }
+  val selectedCruisePin =
+    remember(selectedCruisePinId, cruisePins) { cruisePins.firstOrNull { it.id == selectedCruisePinId } }
 
   val focusStopOnMap: (LightDisplay) -> Unit = { display ->
     issueCameraFocus(MapPoint(display.latitude, display.longitude), 15.5)
@@ -234,8 +307,56 @@ fun MapExploreScreen(
         onToggleRoute = { viewModel.toggleStopInRoute(selectedDisplay.id) },
         onToggleFavorite = { viewModel.toggleFavorite(selectedDisplay.id) },
         onCheer = { viewModel.cheerDisplay(selectedDisplay) },
+        onReport = { reason, details ->
+          viewModel.reportDisplay(selectedDisplay.id, reason, details)
+        },
+        onBlock = { viewModel.blockDisplay(selectedDisplay.id, selectedDisplay.title) },
         onRequireSignIn = viewModel::requestGuestSignInPrompt,
         onDismiss = { viewModel.selectDisplay(null) },
+      )
+    }
+  }
+
+  if (selectedCruisePin != null) {
+    val pinSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+      onDismissRequest = { viewModel.selectCruisePin(null) },
+      sheetState = pinSheetState,
+      containerColor = MaterialTheme.colorScheme.surface,
+    ) {
+      CruisePinDetailSheetContent(
+        pin = selectedCruisePin,
+        isPublishing = isPublishingCruisePin,
+        onPublishAsDriveByCheer = { titleInput, noteInput, publicOptIn ->
+          viewModel.publishCruisePinAsDriveByCheer(
+            pin = selectedCruisePin,
+            titleInput = titleInput,
+            noteInput = noteInput,
+            showLocationPublicly = publicOptIn,
+          )
+        },
+        onOpenFullEditor = { titleInput, noteInput ->
+          viewModel.updateCruisePin(selectedCruisePin.id, titleInput, noteInput)
+          viewModel.startDriveByCheerFromCruisePin(
+            selectedCruisePin.copy(
+              title = titleInput.trim().take(80).ifBlank { selectedCruisePin.title },
+              note = noteInput.trim().take(140),
+            )
+          )
+          if (!isGuest) {
+            onNavigateToRegisterHome()
+          }
+        },
+        onSaveNote = { titleInput, noteInput ->
+          viewModel.updateCruisePin(selectedCruisePin.id, titleInput, noteInput)
+          viewModel.selectCruisePin(null)
+        },
+        onRemovePin = { viewModel.removeCruisePin(selectedCruisePin.id) },
+        onViewPublished = { displayId ->
+          viewModel.selectCruisePin(null)
+          viewModel.selectDisplay(displayId)
+        },
+        onDismiss = { viewModel.selectCruisePin(null) },
       )
     }
   }
@@ -310,6 +431,9 @@ fun MapExploreScreen(
             SearchAndFilterHeader(
               searchQuery = searchQuery,
               activeFilter = activeFilter,
+              dayFilter = dayFilter,
+              selectedTagFilters = selectedTagFilters,
+              dismissedInstallBanner = dismissedInstallBanner,
               multiSelectMode = multiSelectMode,
               selectedCount = selectedStopIds.size,
               isGuest = isGuest,
@@ -317,7 +441,13 @@ fun MapExploreScreen(
               userEmail = userEmail,
               onSearchChange = viewModel::updateSearchQuery,
               onFilterSelect = viewModel::setFilter,
+              onDayFilterSelect = viewModel::setDayFilter,
+              onTagToggle = viewModel::toggleTagFilter,
+              onDismissInstallBanner = viewModel::dismissInstallBanner,
               onToggleMultiSelect = { viewModel.setMultiSelectMode(!multiSelectMode) },
+              cruiseModeActive = cruiseModeActive,
+              cruisePinCount = cruisePins.size,
+              onToggleCruiseMode = onToggleCruiseMode,
               onOpenAiGuide = { showAiTourSheet = true },
               onShareApp = {
                 if (!ShareHelper.shareTwinkleMapApp(context)) {
@@ -340,6 +470,7 @@ fun MapExploreScreen(
                   display = display,
                   routeOrderNumber = orderedStopIndexMap[display.id],
                   isFavorite = display.id in favoriteIds,
+                  currentUserId = viewModel.currentUserId,
                   onCardClick = {
                     focusStopOnMap(display)
                     viewModel.selectDisplay(display.id)
@@ -347,6 +478,10 @@ fun MapExploreScreen(
                   onToggleRoute = { viewModel.toggleStopInRoute(display.id) },
                   onToggleFavorite = { viewModel.toggleFavorite(display.id) },
                   onCheer = { viewModel.cheerDisplay(display) },
+                  onReport = { reason, details ->
+                    viewModel.reportDisplay(display.id, reason, details)
+                  },
+                  onBlock = { viewModel.blockDisplay(display.id, display.title) },
                 )
               }
             }
@@ -395,6 +530,7 @@ fun MapExploreScreen(
               onSetDriveMode = viewModel::setDriveModeActive,
               onToggleStopVisited = viewModel::toggleStopVisited,
               onFocusStopOnMap = focusStopOnMap,
+              currentUserId = viewModel.currentUserId,
               isGuest = isGuest,
               onRequireSignIn = viewModel::requestGuestSignInPrompt,
               modifier = Modifier.weight(1f),
@@ -412,6 +548,10 @@ fun MapExploreScreen(
           nightMapStyle = nightMapStyle,
           cameraCommand = cameraCommand,
           initialCenter = initialCenter,
+          currentUserId = viewModel.currentUserId,
+          cruiseTrailPoints = cruiseTrailPoints,
+          cruisePins = cruisePins,
+          onCruisePinTap = { pin -> viewModel.selectCruisePin(pin.id) },
           onMarkerTap = { display ->
             if (multiSelectMode) {
               viewModel.toggleStopInRoute(display.id)
@@ -447,6 +587,19 @@ fun MapExploreScreen(
           },
           modifier = Modifier.align(Alignment.TopEnd).padding(16.dp),
         )
+
+        androidx.compose.animation.AnimatedVisibility(
+          visible = cruiseModeActive,
+          modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp).widthIn(max = 540.dp),
+        ) {
+          CruiseFloatingBar(
+            pinCount = cruisePins.size,
+            hasTrail = cruiseTrailPoints.size >= 2,
+            onDropPin = { viewModel.dropCruisePin(locationHelper) },
+            onClearTrail = viewModel::clearCruiseTrail,
+            onStopCruise = { viewModel.setCruiseModeActive(false) },
+          )
+        }
       }
     }
   } else {
@@ -457,6 +610,9 @@ fun MapExploreScreen(
           SearchAndFilterHeader(
             searchQuery = searchQuery,
             activeFilter = activeFilter,
+            dayFilter = dayFilter,
+            selectedTagFilters = selectedTagFilters,
+            dismissedInstallBanner = dismissedInstallBanner,
             multiSelectMode = multiSelectMode,
             selectedCount = selectedStopIds.size,
             isGuest = isGuest,
@@ -464,7 +620,13 @@ fun MapExploreScreen(
             userEmail = userEmail,
             onSearchChange = viewModel::updateSearchQuery,
             onFilterSelect = viewModel::setFilter,
+            onDayFilterSelect = viewModel::setDayFilter,
+            onTagToggle = viewModel::toggleTagFilter,
+            onDismissInstallBanner = viewModel::dismissInstallBanner,
             onToggleMultiSelect = { viewModel.setMultiSelectMode(!multiSelectMode) },
+            cruiseModeActive = cruiseModeActive,
+            cruisePinCount = cruisePins.size,
+            onToggleCruiseMode = onToggleCruiseMode,
             onOpenAiGuide = { showAiTourSheet = true },
             onShareApp = {
               if (!ShareHelper.shareTwinkleMapApp(context)) {
@@ -487,6 +649,7 @@ fun MapExploreScreen(
                 display = display,
                 routeOrderNumber = orderedStopIndexMap[display.id],
                 isFavorite = display.id in favoriteIds,
+                currentUserId = viewModel.currentUserId,
                 onCardClick = {
                   focusStopOnMap(display)
                   viewModel.selectDisplay(display.id)
@@ -494,6 +657,10 @@ fun MapExploreScreen(
                 onToggleRoute = { viewModel.toggleStopInRoute(display.id) },
                 onToggleFavorite = { viewModel.toggleFavorite(display.id) },
                 onCheer = { viewModel.cheerDisplay(display) },
+                onReport = { reason, details ->
+                  viewModel.reportDisplay(display.id, reason, details)
+                },
+                onBlock = { viewModel.blockDisplay(display.id, display.title) },
               )
             }
           }
@@ -507,6 +674,10 @@ fun MapExploreScreen(
           nightMapStyle = nightMapStyle,
           cameraCommand = cameraCommand,
           initialCenter = initialCenter,
+          currentUserId = viewModel.currentUserId,
+          cruiseTrailPoints = cruiseTrailPoints,
+          cruisePins = cruisePins,
+          onCruisePinTap = { pin -> viewModel.selectCruisePin(pin.id) },
           onMarkerTap = { display ->
             if (multiSelectMode) {
               viewModel.toggleStopInRoute(display.id)
@@ -521,6 +692,9 @@ fun MapExploreScreen(
           SearchAndFilterHeader(
             searchQuery = searchQuery,
             activeFilter = activeFilter,
+            dayFilter = dayFilter,
+            selectedTagFilters = selectedTagFilters,
+            dismissedInstallBanner = dismissedInstallBanner,
             multiSelectMode = multiSelectMode,
             selectedCount = selectedStopIds.size,
             isGuest = isGuest,
@@ -528,7 +702,13 @@ fun MapExploreScreen(
             userEmail = userEmail,
             onSearchChange = viewModel::updateSearchQuery,
             onFilterSelect = viewModel::setFilter,
+            onDayFilterSelect = viewModel::setDayFilter,
+            onTagToggle = viewModel::toggleTagFilter,
+            onDismissInstallBanner = viewModel::dismissInstallBanner,
             onToggleMultiSelect = { viewModel.setMultiSelectMode(!multiSelectMode) },
+            cruiseModeActive = cruiseModeActive,
+            cruisePinCount = cruisePins.size,
+            onToggleCruiseMode = onToggleCruiseMode,
             onOpenAiGuide = { showAiTourSheet = true },
             onShareApp = {
               if (!ShareHelper.shareTwinkleMapApp(context)) {
@@ -552,7 +732,12 @@ fun MapExploreScreen(
           Modifier.align(Alignment.BottomEnd)
             .padding(
               end = 16.dp,
-              bottom = if (selectedStopIds.isNotEmpty()) 94.dp else 16.dp,
+              bottom =
+                when {
+                  selectedStopIds.isNotEmpty() && cruiseModeActive -> 182.dp
+                  selectedStopIds.isNotEmpty() || cruiseModeActive -> 98.dp
+                  else -> 16.dp
+                },
             ),
       ) {
         FilledTonalIconButton(
@@ -617,60 +802,72 @@ fun MapExploreScreen(
         }
       }
 
-      AnimatedVisibility(
-        visible = selectedStopIds.isNotEmpty(),
+      Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp),
       ) {
-        Card(
-          shape = RoundedCornerShape(18.dp),
-          colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-          elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
-          onClick = onNavigateToRouteTab,
-          modifier = Modifier.fillMaxWidth().testTag("floating_route_bar"),
-        ) {
-          Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        AnimatedVisibility(visible = cruiseModeActive) {
+          CruiseFloatingBar(
+            pinCount = cruisePins.size,
+            hasTrail = cruiseTrailPoints.size >= 2,
+            onDropPin = { viewModel.dropCruisePin(locationHelper) },
+            onClearTrail = viewModel::clearCruiseTrail,
+            onStopCruise = { viewModel.setCruiseModeActive(false) },
+          )
+        }
+
+        AnimatedVisibility(visible = selectedStopIds.isNotEmpty()) {
+          Card(
+            shape = RoundedCornerShape(18.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+            onClick = onNavigateToRouteTab,
+            modifier = Modifier.fillMaxWidth().testTag("floating_route_bar"),
           ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-              Icon(
-                imageVector = Icons.Default.Route,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-              )
-              Spacer(modifier = Modifier.width(10.dp))
-              Column {
-                val route = optimizedRoute
-                Text(
-                  text = "${selectedStopIds.size} stops in Evening Route",
-                  style = MaterialTheme.typography.titleSmall,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                  text =
-                    if (route != null && route.orderedStops.size >= 2) {
-                      "${route.totalDistanceMiles} mi • ${route.totalDriveMinutes} min drive (Saved ${route.distanceSavedMiles} mi)"
-                    } else {
-                      "Add 1 more stop to optimize"
-                    },
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
-            }
-            Button(
-              onClick = onNavigateToRouteTab,
-              shape = RoundedCornerShape(12.dp),
-              colors =
-                ButtonDefaults.buttonColors(
-                  containerColor = MaterialTheme.colorScheme.primary,
-                  contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-              Text("Optimize")
+              Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                  imageVector = Icons.Default.Route,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                  val route = optimizedRoute
+                  Text(
+                    text = "${selectedStopIds.size} stops in Evening Route",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                  Text(
+                    text =
+                      if (route != null && route.orderedStops.size >= 2) {
+                        "${route.totalDistanceMiles} mi • ${route.totalDriveMinutes} min drive (Saved ${route.distanceSavedMiles} mi)"
+                      } else {
+                        "Add 1 more stop to optimize"
+                      },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              Button(
+                onClick = onNavigateToRouteTab,
+                shape = RoundedCornerShape(12.dp),
+                colors =
+                  ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                  ),
+              ) {
+                Text("Optimize")
+              }
             }
           }
         }
@@ -683,6 +880,9 @@ fun MapExploreScreen(
 private fun SearchAndFilterHeader(
   searchQuery: String,
   activeFilter: DisplayFilter,
+  dayFilter: DayFilter,
+  selectedTagFilters: Set<CommunityTag>,
+  dismissedInstallBanner: Boolean,
   multiSelectMode: Boolean,
   selectedCount: Int,
   isGuest: Boolean,
@@ -690,7 +890,13 @@ private fun SearchAndFilterHeader(
   userEmail: String,
   onSearchChange: (String) -> Unit,
   onFilterSelect: (DisplayFilter) -> Unit,
+  onDayFilterSelect: (DayFilter) -> Unit,
+  onTagToggle: (CommunityTag) -> Unit,
+  onDismissInstallBanner: () -> Unit,
   onToggleMultiSelect: () -> Unit,
+  cruiseModeActive: Boolean,
+  cruisePinCount: Int,
+  onToggleCruiseMode: () -> Unit,
   onOpenAiGuide: () -> Unit,
   onShareApp: () -> Unit,
   onCopyAppLink: () -> Unit,
@@ -904,6 +1110,56 @@ private fun SearchAndFilterHeader(
         modifier = Modifier.testTag("multi_select_chip"),
       )
 
+      FilterChip(
+        selected = cruiseModeActive,
+        onClick = onToggleCruiseMode,
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Default.DirectionsCar,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+        label = {
+          Text(
+            if (cruiseModeActive) "Cruising ($cruisePinCount pins)"
+            else "Cruise & Drop Pins"
+          )
+        },
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.tertiary,
+            selectedLabelColor = MaterialTheme.colorScheme.onTertiary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiary,
+          ),
+        modifier = Modifier.testTag("cruise_mode_chip"),
+      )
+
+      FilterChip(
+        selected = cruiseModeActive,
+        onClick = onToggleCruiseMode,
+        leadingIcon = {
+          Icon(
+            imageVector = Icons.Default.DirectionsCar,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        },
+        label = {
+          Text(
+            if (cruiseModeActive) "Cruising ($cruisePinCount pins)"
+            else "Cruise & Drop Pins"
+          )
+        },
+        colors =
+          FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.tertiary,
+            selectedLabelColor = MaterialTheme.colorScheme.onTertiary,
+            selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiary,
+          ),
+        modifier = Modifier.testTag("cruise_mode_chip"),
+      )
+
       DisplayFilter.entries.forEach { filter ->
         FilterChip(
           selected = activeFilter == filter,
@@ -911,6 +1167,104 @@ private fun SearchAndFilterHeader(
           label = { Text(filter.label) },
           modifier = Modifier.testTag("filter_chip_${filter.name}"),
         )
+      }
+    }
+
+    Spacer(modifier = Modifier.height(4.dp))
+
+    Row(
+      modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      DayFilter.entries
+        .filter { it != DayFilter.ALL }
+        .forEach { day ->
+          FilterChip(
+            selected = dayFilter == day,
+            onClick = { onDayFilterSelect(day) },
+            label = { Text(day.label) },
+            modifier = Modifier.testTag("day_chip_${day.name}"),
+          )
+        }
+
+      CommunityTag.entries.forEach { tag ->
+        FilterChip(
+          selected = tag in selectedTagFilters,
+          onClick = { onTagToggle(tag) },
+          label = { Text(tag.shortLabel) },
+          modifier = Modifier.testTag("tag_chip_${tag.name}"),
+        )
+      }
+    }
+
+    AnimatedVisibility(visible = !dismissedInstallBanner) {
+      Card(
+        shape = RoundedCornerShape(14.dp),
+        colors =
+          CardDefaults.cardColors(
+            containerColor =
+              MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (translucent) 0.94f else 1f)
+          ),
+        modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag("install_share_banner"),
+      ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+              Icon(
+                imageVector = Icons.Default.PhoneAndroid,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.width(6.dp))
+              Text(
+                text = "Pin to Home Screen & Share TwinkleMap",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+              )
+            }
+            IconButton(
+              onClick = onDismissInstallBanner,
+              modifier = Modifier.size(40.dp).testTag("dismiss_install_banner_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Dismiss banner",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          }
+          Text(
+            text =
+              "Android: long-press icon → Add to Home. Browser link (iOS Safari): Share → Add to Home Screen.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.88f),
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+          ) {
+            TextButton(
+              onClick = onCopyAppLink,
+              modifier = Modifier.testTag("banner_copy_link_btn"),
+            ) {
+              Text("Copy Link")
+            }
+            TextButton(
+              onClick = onDismissInstallBanner,
+              modifier = Modifier.testTag("banner_dismiss_text_btn"),
+            ) {
+              Text("Got it")
+            }
+          }
+        }
       }
     }
   }
@@ -968,6 +1322,283 @@ private fun MapTopOverlayBadges(
 
     FilledTonalIconButton(onClick = onRequestMyLocation, modifier = Modifier.size(48.dp)) {
       Icon(Icons.Default.MyLocation, contentDescription = "Center on my location")
+    }
+  }
+}
+
+@Composable
+private fun CruiseFloatingBar(
+  pinCount: Int,
+  hasTrail: Boolean,
+  onDropPin: () -> Unit,
+  onClearTrail: () -> Unit,
+  onStopCruise: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  Card(
+    shape = RoundedCornerShape(18.dp),
+    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    elevation = CardDefaults.cardElevation(defaultElevation = 8.dp),
+    modifier = modifier.fillMaxWidth().testTag("cruise_floating_bar"),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        imageVector = Icons.Default.DirectionsCar,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+      )
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = "Cruising Live • $pinCount ${if (pinCount == 1) "pin" else "pins"}",
+          style = MaterialTheme.typography.titleSmall,
+          fontWeight = FontWeight.Bold,
+          color = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+        Text(
+          text = "In-app GPS only • Passengers tap Drop Pin",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      if (hasTrail) {
+        TextButton(
+          onClick = onClearTrail,
+          modifier = Modifier.testTag("cruise_clear_trail_btn"),
+        ) {
+          Text("Clear")
+        }
+      }
+      Button(
+        onClick = onDropPin,
+        shape = RoundedCornerShape(12.dp),
+        colors =
+          ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+          ),
+        modifier = Modifier.testTag("cruise_drop_pin_btn"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.PushPin,
+          contentDescription = null,
+          modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Drop Pin")
+      }
+      IconButton(
+        onClick = onStopCruise,
+        modifier = Modifier.size(48.dp).testTag("cruise_stop_btn"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.StopCircle,
+          contentDescription = "Stop Cruise tracking",
+          tint = MaterialTheme.colorScheme.onTertiaryContainer,
+        )
+      }
+    }
+  }
+}
+
+@Composable
+private fun CruisePinDetailSheetContent(
+  pin: CruisePin,
+  isPublishing: Boolean,
+  onPublishAsDriveByCheer: (title: String, note: String, showLocationPublicly: Boolean) -> Unit,
+  onOpenFullEditor: (title: String, note: String) -> Unit,
+  onSaveNote: (title: String, note: String) -> Unit,
+  onRemovePin: () -> Unit,
+  onViewPublished: (String) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  var titleDraft by remember(pin.id, pin.title) { mutableStateOf(pin.title) }
+  var noteDraft by remember(pin.id, pin.note) { mutableStateOf(pin.note) }
+  var showPublicOptIn by remember(pin.id) { mutableStateOf(false) }
+
+  Column(
+    modifier =
+      Modifier.fillMaxWidth()
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp, vertical = 8.dp)
+        .padding(bottom = 24.dp),
+    verticalArrangement = Arrangement.spacedBy(12.dp),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+      Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+        Icon(
+          imageVector = Icons.Default.PushPin,
+          contentDescription = null,
+          tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(
+          text = "Dropped Cruise Pin",
+          style = MaterialTheme.typography.titleLarge,
+          fontWeight = FontWeight.Bold,
+        )
+      }
+      IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Default.Close, contentDescription = "Close pin sheet")
+      }
+    }
+
+    Card(
+      shape = RoundedCornerShape(14.dp),
+      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+    ) {
+      Column(
+        modifier = Modifier.fillMaxWidth().padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
+        Text(
+          text = pin.addressLabel.ifBlank { "Captured along cruise" },
+          style = MaterialTheme.typography.bodyMedium,
+          fontWeight = FontWeight.SemiBold,
+        )
+        Text(
+          text =
+            "${pin.neighborhood.ifBlank { "Neighborhood" }} • " +
+              String.format(Locale.US, "%.4f, %.4f", pin.latitude, pin.longitude),
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+    }
+
+    if (!pin.publishedDisplayId.isNullOrBlank()) {
+      Card(
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+          Text(
+            text = "Shared as a Drive-By Cheer on TwinkleMap!",
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onPrimaryContainer,
+            modifier = Modifier.weight(1f),
+          )
+          TextButton(onClick = { onViewPublished(pin.publishedDisplayId) }) {
+            Text("View Listing")
+          }
+        }
+      }
+    }
+
+    OutlinedTextField(
+      value = titleDraft,
+      onValueChange = { titleDraft = it.take(80) },
+      label = { Text("Spot Name") },
+      singleLine = true,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth().testTag("cruise_pin_title_input"),
+    )
+
+    OutlinedTextField(
+      value = noteDraft,
+      onValueChange = { noteDraft = it.take(140) },
+      label = { Text("Drive-By Note (optional, max 140 chars)") },
+      supportingText = { Text("${noteDraft.length}/140") },
+      maxLines = 3,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth().testTag("cruise_pin_note_input"),
+    )
+
+    Surface(
+      shape = RoundedCornerShape(12.dp),
+      color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+    ) {
+      Text(
+        text =
+          "Drive-By Cheers highlight homes spotted from public streets. Please admire from your car and respect neighbors' private property.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSecondaryContainer,
+        modifier = Modifier.padding(10.dp),
+      )
+    }
+
+    Row(
+      modifier =
+        Modifier.fillMaxWidth()
+          .clip(RoundedCornerShape(12.dp))
+          .clickable { showPublicOptIn = !showPublicOptIn }
+          .padding(vertical = 4.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Checkbox(
+        checked = showPublicOptIn,
+        onCheckedChange = { showPublicOptIn = it },
+        modifier = Modifier.testTag("cruise_pin_public_checkbox"),
+      )
+      Spacer(modifier = Modifier.width(6.dp))
+      Text(
+        text = "I agree to show this location publicly as a street-view Drive-By Cheer.",
+        style = MaterialTheme.typography.bodyMedium,
+      )
+    }
+
+    Button(
+      onClick = { onPublishAsDriveByCheer(titleDraft, noteDraft, showPublicOptIn) },
+      enabled = !isPublishing,
+      shape = RoundedCornerShape(14.dp),
+      modifier = Modifier.fillMaxWidth().height(48.dp).testTag("cruise_pin_publish_btn"),
+    ) {
+      Icon(
+        imageVector = Icons.Default.DirectionsCar,
+        contentDescription = null,
+        modifier = Modifier.size(18.dp),
+      )
+      Spacer(modifier = Modifier.width(8.dp))
+      Text(if (isPublishing) "Sharing..." else "Share as Drive-By Cheer")
+    }
+
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      OutlinedButton(
+        onClick = { onOpenFullEditor(titleDraft, noteDraft) },
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.weight(1f).testTag("cruise_pin_full_editor_btn"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.Edit,
+          contentDescription = null,
+          modifier = Modifier.size(16.dp),
+        )
+        Spacer(modifier = Modifier.width(6.dp))
+        Text("Full Editor")
+      }
+      TextButton(
+        onClick = { onSaveNote(titleDraft, noteDraft) },
+        modifier = Modifier.testTag("cruise_pin_save_note_btn"),
+      ) {
+        Text("Save Note")
+      }
+      IconButton(
+        onClick = onRemovePin,
+        modifier = Modifier.size(48.dp).testTag("cruise_pin_remove_btn"),
+      ) {
+        Icon(
+          imageVector = Icons.Default.Delete,
+          contentDescription = "Remove Cruise Pin",
+          tint = MaterialTheme.colorScheme.error,
+        )
+      }
     }
   }
 }

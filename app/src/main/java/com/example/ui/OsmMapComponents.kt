@@ -20,6 +20,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.model.AdmissionType
+import com.example.model.CruisePin
 import com.example.model.LightDisplay
 import com.example.model.ListingCategory
 import com.example.routing.MapPoint
@@ -135,12 +136,17 @@ fun TwinkleOsmMap(
   nightMapStyle: Boolean,
   cameraCommand: MapCameraCommand?,
   initialCenter: MapPoint,
+  currentUserId: String = "",
+  cruiseTrailPoints: List<MapPoint> = emptyList(),
+  cruisePins: List<CruisePin> = emptyList(),
+  onCruisePinTap: (CruisePin) -> Unit = {},
   onMarkerTap: (LightDisplay) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
   val lifecycleOwner = LocalLifecycleOwner.current
   val currentOnMarkerTap by rememberUpdatedState(onMarkerTap)
+  val currentOnCruisePinTap by rememberUpdatedState(onCruisePinTap)
 
   val refTileProvider = remember {
     initOsmDroidConfig(context)
@@ -242,6 +248,28 @@ fun TwinkleOsmMap(
         view.overlays.add(goldLine)
       }
 
+      if (cruiseTrailPoints.size >= 2) {
+        val trailGeoPoints = cruiseTrailPoints.map { GeoPoint(it.latitude, it.longitude) }
+        val trailCasing =
+          Polyline(view).apply {
+            setPoints(trailGeoPoints)
+            outlinePaint.color = 0xFF0C4A6E.toInt()
+            outlinePaint.strokeWidth = 12f
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+            outlinePaint.strokeJoin = Paint.Join.ROUND
+          }
+        val trailCore =
+          Polyline(view).apply {
+            setPoints(trailGeoPoints)
+            outlinePaint.color = 0xFF38BDF8.toInt()
+            outlinePaint.strokeWidth = 6.5f
+            outlinePaint.strokeCap = Paint.Cap.ROUND
+            outlinePaint.strokeJoin = Paint.Join.ROUND
+          }
+        view.overlays.add(trailCasing)
+        view.overlays.add(trailCore)
+      }
+
       if (currentLocation != null) {
         val myLocMarker =
           Marker(view).apply {
@@ -260,6 +288,7 @@ fun TwinkleOsmMap(
           when {
             !display.activeTonight -> 0xFF6B7280.toInt()
             routeOrder != null -> 0xFFF6C453.toInt()
+            display.resolvedCategory == ListingCategory.DRIVE_BY_CHEER -> 0xFF0284C7.toInt()
             display.resolvedCategory == ListingCategory.SANTA_ACTIVITY ||
               display.resolvedAdmission == AdmissionType.PAID -> 0xFFD64550.toInt()
             else -> 0xFF2B8A5E.toInt()
@@ -277,6 +306,7 @@ fun TwinkleOsmMap(
                 fillColor = baseColor,
                 stopNumber = routeOrder,
                 activeTonight = display.activeTonight,
+                showBell = display.showsPinBellFor(currentUserId),
               )
             setOnMarkerClickListener { _, _ ->
               currentOnMarkerTap(display)
@@ -284,6 +314,27 @@ fun TwinkleOsmMap(
             }
           }
         view.overlays.add(marker)
+      }
+
+      cruisePins.forEachIndexed { idx, pin ->
+        val pinMarker =
+          Marker(view).apply {
+            position = GeoPoint(pin.latitude, pin.longitude)
+            setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+            infoWindow = null
+            title = pin.title
+            icon =
+              createCruisePinDrawable(
+                context = context,
+                pinNumber = idx + 1,
+                isPublished = !pin.publishedDisplayId.isNullOrBlank(),
+              )
+            setOnMarkerClickListener { _, _ ->
+              currentOnCruisePinTap(pin)
+              true
+            }
+          }
+        view.overlays.add(pinMarker)
       }
 
       view.invalidate()
@@ -406,14 +457,15 @@ private fun createFestivePinDrawable(
   fillColor: Int,
   stopNumber: Int?,
   activeTonight: Boolean,
+  showBell: Boolean = false,
 ): BitmapDrawable {
   val density = context.resources.displayMetrics.density
-  val diameterPx = ((if (stopNumber != null) 42f else 36f) * density).toInt().coerceAtLeast(36)
+  val diameterPx = ((if (stopNumber != null) 44f else 38f) * density).toInt().coerceAtLeast(38)
   val bitmap = Bitmap.createBitmap(diameterPx, diameterPx, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   val cx = diameterPx / 2f
   val cy = diameterPx / 2f
-  val radius = diameterPx / 2f - 3f * density
+  val radius = diameterPx / 2f - 4f * density
 
   if (activeTonight) {
     val glowPaint =
@@ -457,6 +509,41 @@ private fun createFestivePinDrawable(
     canvas.drawCircle(cx, cy, 4.2f * density, centerPaint)
   }
 
+  if (showBell) {
+    val bx = diameterPx - 8.5f * density
+    val by = 8.5f * density
+    val br = 7.2f * density
+    val badgeBg =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFF6C453.toInt()
+        style = Paint.Style.FILL
+      }
+    val badgeStroke =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * density
+      }
+    canvas.drawCircle(bx, by, br, badgeBg)
+    canvas.drawCircle(bx, by, br, badgeStroke)
+
+    val bellPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1E1400.toInt()
+        style = Paint.Style.FILL
+      }
+    // Crisp small bell silhouette inside top-right badge
+    canvas.drawCircle(bx, by - 1.2f * density, 2.5f * density, bellPaint)
+    canvas.drawRect(
+      bx - 3.0f * density,
+      by - 0.8f * density,
+      bx + 3.0f * density,
+      by + 2.2f * density,
+      bellPaint,
+    )
+    canvas.drawCircle(bx, by + 3.0f * density, 1.1f * density, bellPaint)
+  }
+
   return BitmapDrawable(context.resources, bitmap)
 }
 
@@ -471,6 +558,59 @@ private fun createCurrentLocationDrawable(context: Context): BitmapDrawable {
   canvas.drawCircle(cx, cy, 12f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x443B82F6 })
   canvas.drawCircle(cx, cy, 7f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
   canvas.drawCircle(cx, cy, 5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2563EB.toInt() })
+
+  return BitmapDrawable(context.resources, bitmap)
+}
+
+private fun createCruisePinDrawable(
+  context: Context,
+  pinNumber: Int,
+  isPublished: Boolean,
+): BitmapDrawable {
+  val density = context.resources.displayMetrics.density
+  val sizePx = (36f * density).toInt().coerceAtLeast(36)
+  val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bitmap)
+  val cx = sizePx / 2f
+  val cy = sizePx / 2f
+  val radius = sizePx / 2f - 4f * density
+
+  val fillColor = if (isPublished) 0xFF0284C7.toInt() else 0xFFC026D3.toInt()
+  canvas.drawCircle(
+    cx,
+    cy,
+    radius + 2.5f * density,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (fillColor and 0x00FFFFFF) or 0x44000000 },
+  )
+  canvas.drawCircle(
+    cx,
+    cy,
+    radius,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = fillColor
+      style = Paint.Style.FILL
+    },
+  )
+  canvas.drawCircle(
+    cx,
+    cy,
+    radius,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFFFFFFF.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 2.2f * density
+    },
+  )
+
+  val textPaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFFFFFFF.toInt()
+      textSize = 12f * density
+      typeface = Typeface.DEFAULT_BOLD
+      textAlign = Paint.Align.CENTER
+    }
+  val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
+  canvas.drawText("P$pinNumber", cx, textY, textPaint)
 
   return BitmapDrawable(context.resources, bitmap)
 }

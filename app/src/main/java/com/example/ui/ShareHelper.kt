@@ -24,50 +24,55 @@ object ShareHelper {
   fun shareTwinkleMapApp(context: Context): Boolean {
     val url = getSharedAppUrl(context)
     val text =
-      "Check out Jacksonville Christmas light displays, Deck The Chairs, Arboretum Lights, Santa photo spots, and build driving routes on TwinkleMap! Get it on Google Play:\n$url"
+      "Check out Christmas light displays across Jacksonville, major U.S. cities, and Canada on TwinkleMap — browse free lights and build driving routes:\n$url"
     return launchTextShare(
       context = context,
       chooserTitle = "Share TwinkleMap",
-      subject = "Jacksonville Christmas Lights on TwinkleMap",
+      subject = "Christmas Lights on TwinkleMap",
       text = text,
     )
   }
 
-  fun shareDisplay(context: Context, display: LightDisplay): Boolean {
+  fun shareDisplay(context: Context, display: LightDisplay, viewerId: String = ""): Boolean {
     val url = getSharedAppUrl(context)
     val admission =
       display.ticketPriceLabel?.takeIf { it.isNotBlank() } ?: display.resolvedAdmission.label
+    val addr = display.visibleAddressFor(viewerId)
     val text = buildString {
       appendLine("${display.title} (${display.neighborhood})")
-      appendLine("${display.addressLabel} • $admission • ${display.viewingHours}")
+      appendLine("$addr • $admission • ${display.viewingHours}")
       if (display.description.isNotBlank()) {
         appendLine(display.description)
       }
-      append("Get TwinkleMap on Google Play to view the map & build a route: $url")
+      append("Get TwinkleMap to view the map & build a route: $url")
     }
     return launchTextShare(
       context = context,
       chooserTitle = "Share ${display.title}",
-      subject = "${display.title} - Jacksonville Holiday Lights",
+      subject = "${display.title} - Holiday Lights",
       text = text,
     )
   }
 
-  fun shareOptimizedRoute(context: Context, route: OptimizedRouteResult): Boolean {
+  fun shareOptimizedRoute(
+    context: Context,
+    route: OptimizedRouteResult,
+    viewerId: String = "",
+  ): Boolean {
     val url = getSharedAppUrl(context)
     val text = buildString {
       appendLine(
-        "My Jacksonville Christmas Light Route (${route.orderedStops.size} stops • ${route.totalDistanceMiles} mi • ${route.totalDriveMinutes} min drive):"
+        "My TwinkleMap Holiday Light Route (${route.orderedStops.size} stops • ${route.totalDistanceMiles} mi • ${route.totalDriveMinutes} min drive):"
       )
       route.orderedStops.forEachIndexed { index, stop ->
-        appendLine("${index + 1}. ${stop.title} — ${stop.addressLabel}")
+        appendLine("${index + 1}. ${stop.title} — ${stop.visibleAddressFor(viewerId)}")
       }
-      append("Get TwinkleMap on Google Play: $url")
+      append("Get TwinkleMap: $url")
     }
     return launchTextShare(
       context = context,
       chooserTitle = "Share Holiday Light Route",
-      subject = "Jacksonville Christmas Light Route",
+      subject = "TwinkleMap Christmas Light Route",
       text = text,
     )
   }

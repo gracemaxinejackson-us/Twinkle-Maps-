@@ -31,6 +31,7 @@ enum class ListingCategory(
   val shortLabel: String,
 ) {
   NEIGHBORHOOD_HOME("NEIGHBORHOOD_HOME", "Neighborhood Home", "Home Display"),
+  DRIVE_BY_CHEER("DRIVE_BY_CHEER", "Drive-By Cheer Spot", "Drive-By Cheer"),
   BIG_DISPLAY("BIG_DISPLAY", "Big Civic / Beach Display", "Big Display"),
   TICKETED_ATTRACTION("TICKETED_ATTRACTION", "Paid / Ticketed Event", "Ticketed Event"),
   SANTA_ACTIVITY("SANTA_ACTIVITY", "Santa Photos & Activity", "Santa & Activity");
@@ -68,6 +69,67 @@ enum class PhotoPreset(val wireValue: String, val label: String) {
   }
 }
 
+enum class ApproachOption(
+  val wireValue: String,
+  val label: String,
+  val note: String? = null,
+) {
+  VIEW_FROM_CAR("VIEW_FROM_CAR", "View from the car"),
+  PARK_AND_WALK("PARK_AND_WALK", "Park and walk the display"),
+  ACCEPTING_CAROLERS(
+    "ACCEPTING_CAROLERS",
+    "Accepting carolers",
+    "Groups with an adult, please.",
+  );
+
+  companion object {
+    fun fromWireOrNull(raw: String?): ApproachOption? =
+      entries.firstOrNull { it.wireValue == raw }
+  }
+}
+
+enum class CommunityTag(
+  val wireValue: String,
+  val label: String,
+  val shortLabel: String,
+) {
+  EXTRA_WELCOME_DRIVE_BY(
+    "EXTRA_WELCOME_DRIVE_BY",
+    "Extra welcome for drive-bys",
+    "Drive-Bys Welcome",
+  ),
+  PANTRY_STOCKED(
+    "PANTRY_STOCKED",
+    "Pantry box stocked",
+    "Pantry Box",
+  ),
+  LITTLE_FREE_LIBRARY(
+    "LITTLE_FREE_LIBRARY",
+    "Little free library",
+    "Free Library",
+  ),
+  CAROLERS_WELCOME(
+    "CAROLERS_WELCOME",
+    "Carolers welcome",
+    "Carolers Welcome",
+  ),
+  LOCAL_GOODS(
+    "LOCAL_GOODS",
+    "Local goods (cottage business)",
+    "Local Goods",
+  ),
+  HALLOWEEN_ON_CHRISTMAS(
+    "HALLOWEEN_ON_CHRISTMAS",
+    "Halloween on Christmas",
+    "Halloween on Christmas",
+  );
+
+  companion object {
+    fun fromWireOrNull(raw: String?): CommunityTag? =
+      entries.firstOrNull { it.wireValue == raw }
+  }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class LightDisplay(
@@ -96,6 +158,13 @@ data class LightDisplay(
   val cheerCount: Long = 0L,
   val whatToExpect: String? = null,
   val parkingTip: String? = null,
+  val showLocationPublicly: Boolean = false,
+  val approachOptions: List<String> = emptyList(),
+  val openChristmasEve: Boolean = false,
+  val openChristmasDay: Boolean = false,
+  val communityTags: List<String> = emptyList(),
+  val hostNote: String? = null,
+  val featuredRequested: Boolean = false,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
   @get:Exclude val showcaseSeed: Boolean = false,
@@ -125,13 +194,46 @@ data class LightDisplay(
   val safeBookingUrl: String?
     get() = bookingUrl?.trim()?.takeIf { it.startsWith("https://") && it.length <= 200 }
 
-  fun buildExpectationInfo(): DisplayExpectationInfo {
+  fun isLocationPublicFor(viewerId: String): Boolean =
+    showcaseSeed || showLocationPublicly || (viewerId.isNotBlank() && ownerId == viewerId)
+
+  fun visibleAddressFor(viewerId: String): String =
+    if (isLocationPublicFor(viewerId)) addressLabel else "Address hidden by host"
+
+  fun resolvedApproachOptions(): List<ApproachOption> {
+    val parsed = approachOptions.mapNotNull { ApproachOption.fromWireOrNull(it) }.distinct()
+    if (parsed.isNotEmpty()) return parsed
+    return if (showcaseSeed) {
+      listOf(if (walkThrough) ApproachOption.PARK_AND_WALK else ApproachOption.VIEW_FROM_CAR)
+    } else {
+      emptyList()
+    }
+  }
+
+  fun resolvedCommunityTags(): List<CommunityTag> =
+    communityTags.mapNotNull { CommunityTag.fromWireOrNull(it) }.distinct()
+
+  fun acceptsCarolers(): Boolean =
+    ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
+      CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags()
+
+  fun showsPinBellFor(viewerId: String): Boolean =
+    isLocationPublicFor(viewerId) && ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions()
+
+  fun buildExpectationInfo(includeLocationAndApproach: Boolean = true): DisplayExpectationInfo {
+    val approaches = resolvedApproachOptions()
     val viewingFormat =
-      when {
-        resolvedCategory == ListingCategory.SANTA_ACTIVITY && walkThrough ->
-          "Walk-Up Santa & Holiday Event"
-        walkThrough -> "Park & Walk-Through"
-        else -> "Stay in Car (Drive-By)"
+      if (!includeLocationAndApproach) {
+        "Approach hidden by host"
+      } else if (approaches.isNotEmpty()) {
+        approaches.joinToString(" • ") { it.label }
+      } else {
+        when {
+          resolvedCategory == ListingCategory.SANTA_ACTIVITY && walkThrough ->
+            "Walk-Up Santa & Holiday Event"
+          walkThrough -> "Park and walk the display"
+          else -> "View from the car"
+        }
       }
 
     val duration =
@@ -139,6 +241,7 @@ data class LightDisplay(
         ListingCategory.TICKETED_ATTRACTION -> "Plan ~45–90 min"
         ListingCategory.BIG_DISPLAY -> if (walkThrough) "Plan ~25–45 min" else "Plan ~10–15 min"
         ListingCategory.SANTA_ACTIVITY -> "Plan ~20–45 min"
+        ListingCategory.DRIVE_BY_CHEER -> "Plan ~5 min drive-by"
         ListingCategory.NEIGHBORHOOD_HOME -> if (walkThrough) "Plan ~15–25 min" else "Plan ~5–10 min"
       }
 
@@ -161,8 +264,13 @@ data class LightDisplay(
                 "Warm classic white and colorful roofline lights, wreaths, and yard displays"
             }
           )
-          if (walkThrough) append(" — open for strolling on foot.")
-          else append(" — easy to enjoy right from your vehicle.")
+          if (resolvedCategory == ListingCategory.DRIVE_BY_CHEER) {
+            append(" — community Drive-By Cheer spotted from the public street.")
+          } else if (walkThrough) {
+            append(" — open for strolling on foot.")
+          } else {
+            append(" — easy to enjoy right from your vehicle.")
+          }
         }
 
     val parkingAndCrowds =
@@ -176,6 +284,8 @@ data class LightDisplay(
             if (walkThrough)
               "Nearby street or public lot parking; busiest Fri–Sun 6:30–9:00 PM."
             else "Slow-moving drive-by corridor; dim headlights when paused and keep driveways clear."
+          ListingCategory.DRIVE_BY_CHEER ->
+            "Community-spotted drive-by display: view slowly from the public street, dim headlights, and respect private property."
           ListingCategory.NEIGHBORHOOD_HOME ->
             if (walkThrough)
               "Neighborhood curb parking nearby; please watch for families walking and respect lawns."
@@ -217,6 +327,11 @@ data class LightDisplay(
     val link = bookingUrl?.trim()?.takeIf { it.startsWith("https://") }?.take(200)
     val expectText = whatToExpect?.trim()?.takeIf { it.isNotEmpty() }?.take(260)
     val parkingText = parkingTip?.trim()?.takeIf { it.isNotEmpty() }?.take(160)
+    val noteText = hostNote?.trim()?.takeIf { it.isNotEmpty() }?.take(140)
+    val validApproaches =
+      approachOptions.mapNotNull { ApproachOption.fromWireOrNull(it)?.wireValue }.distinct().take(5)
+    val validTags =
+      communityTags.mapNotNull { CommunityTag.fromWireOrNull(it)?.wireValue }.distinct().take(8)
     val raw =
       mutableMapOf<String, Any?>(
         "ownerId" to uid,
@@ -242,6 +357,13 @@ data class LightDisplay(
         "walkThrough" to walkThrough,
         "activeTonight" to activeTonight,
         "photoPreset" to PhotoPreset.fromWire(photoPreset).wireValue,
+        "showLocationPublicly" to showLocationPublicly,
+        "approachOptions" to validApproaches,
+        "openChristmasEve" to openChristmasEve,
+        "openChristmasDay" to openChristmasDay,
+        "communityTags" to validTags,
+        "hostNote" to noteText,
+        "featuredRequested" to featuredRequested,
         "cheerCount" to 0L,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
@@ -256,6 +378,11 @@ data class LightDisplay(
     val link = bookingUrl?.trim()?.takeIf { it.startsWith("https://") }?.take(200)
     val expectText = whatToExpect?.trim()?.take(260) ?: ""
     val parkingText = parkingTip?.trim()?.take(160) ?: ""
+    val noteText = hostNote?.trim()?.take(140) ?: ""
+    val validApproaches =
+      approachOptions.mapNotNull { ApproachOption.fromWireOrNull(it)?.wireValue }.distinct().take(5)
+    val validTags =
+      communityTags.mapNotNull { CommunityTag.fromWireOrNull(it)?.wireValue }.distinct().take(8)
     val raw =
       mutableMapOf<String, Any?>(
         "visibility" to if (visibility == "PRIVATE") "PRIVATE" else "PUBLIC",
@@ -280,6 +407,13 @@ data class LightDisplay(
         "walkThrough" to walkThrough,
         "activeTonight" to activeTonight,
         "photoPreset" to PhotoPreset.fromWire(photoPreset).wireValue,
+        "showLocationPublicly" to showLocationPublicly,
+        "approachOptions" to validApproaches,
+        "openChristmasEve" to openChristmasEve,
+        "openChristmasDay" to openChristmasDay,
+        "communityTags" to validTags,
+        "hostNote" to noteText,
+        "featuredRequested" to featuredRequested,
         "updatedAt" to FieldValue.serverTimestamp(),
       )
     @Suppress("UNCHECKED_CAST")

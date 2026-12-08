@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>TwinkleMap — Community Holiday Light Map &amp; Route Planner</title>
+  <meta name="description" content="Explore community Christmas light displays, Drive-By Cheers, caroler-friendly streets, and optimized evening driving routes across North America." />
+  <meta name="theme-color" content="#0D1B2A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="TwinkleMap" />
+
+  <!-- Open Graph / Social & SMS Link Previews -->
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="TwinkleMap — Holiday Light Displays &amp; Evening Routes" />
+  <meta property="og:description" content="Discover neighborhood light shows, Drive-By Cheers, caroler-friendly houses, and build an optimized driving route tonight." />
+  <meta property="og:image" content="./assets/og-preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="TwinkleMap — Holiday Light Displays &amp; Evening Routes" />
+  <meta name="twitter:description" content="Explore holiday light displays, Cruise &amp; Drop Pins, and plan your evening tour." />
+  <meta name="twitter:image" content="./assets/og-preview.jpg" />
+
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png" />
+
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    crossorigin=""
+  />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <img src="./assets/icon-192.png" alt="TwinkleMap icon" class="brand-icon" />
+        <div>
+          <h1>TwinkleMap</h1>
+          <span class="brand-sub">Community Light Map &amp; Route Planner</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary Views">
+        <button class="nav-btn active" data-tab="explore" id="tabExploreBtn">Explore</button>
+        <button class="nav-btn" data-tab="route" id="tabRouteBtn">Route (<span id="routeCountBadge">0</span>)</button>
+        <button class="nav-btn" data-tab="add" id="tabAddBtn">+ Add Spot</button>
+        <button class="nav-btn" data-tab="saved" id="tabSavedBtn">My Lights</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="icon-pill" id="shareAppBtn" title="Share TwinkleMap link" aria-label="Share TwinkleMap link">
+          <span>Share</span>
+        </button>
+        <button class="icon-pill" id="mapStyleBtn" title="Toggle light or dark map" aria-label="Toggle map style">
+          <span id="mapStyleLabel">Light Map</span>
+        </button>
+        <button class="icon-pill primary-outline" id="authBtn" aria-label="Account sign in">
+          <span id="authBtnLabel">Sign In</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- First-Visit Dismissible Install & Share Banner -->
+    <div id="installBanner" class="install-banner hidden" role="region" aria-label="Install TwinkleMap">
+      <div class="install-banner-content">
+        <div>
+          <strong>Add TwinkleMap to Your Home Screen</strong>
+          <p>
+            <strong>iPhone (Safari):</strong> Tap <em>Share</em> &rarr; <em>Add to Home Screen</em>.
+            <strong>Android (Chrome):</strong> Tap menu (&vellip;) &rarr; <em>Add to Home Screen</em>.
+          </p>
+        </div>
+        <div class="install-banner-actions">
+          <button class="btn-sm btn-secondary" id="bannerCopyLinkBtn">Copy Link</button>
+          <button class="btn-sm btn-primary" id="bannerDismissBtn">Got it</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Content Workspace -->
+    <main class="main-workspace">
+      <!-- EXPLORE VIEW -->
+      <section id="viewExplore" class="view-pane active">
+        <div class="explore-layout">
+          <aside class="sidebar-panel" id="sidebarPanel">
+            <div class="search-controls">
+              <div class="search-row">
+                <input
+                  type="search"
+                  id="searchInput"
+                  placeholder="Search city, street, Jacksonville, Ontario..."
+                  aria-label="Search holiday displays"
+                />
+                <button class="btn-sm btn-secondary mobile-only" id="mobileToggleMapBtn">Map</button>
+              </div>
+
+              <div class="chip-scroll" id="categoryChips">
+                <button class="chip active-accent" id="cruiseChip" title="Track GPS while cruising and drop pins">
+                  Cruise &amp; Drop Pins
+                </button>
+                <button class="chip" id="multiSelectChip" title="Tap map pins to add or remove route stops">
+                  Select Route Stops
+                </button>
+              </div>
+
+              <div class="chip-scroll" id="filterChips"></div>
+              <div class="chip-scroll" id="dayAndTagChips"></div>
+            </div>
+
+            <div class="list-status-bar">
+              <span id="resultsCountLabel">Loading displays...</span>
+              <span id="modeStatusBadge" class="badge badge-muted">Local Mode</span>
+            </div>
+
+            <div id="displayCardsList" class="cards-list"></div>
+          </aside>
+
+          <div class="map-panel" id="mapPanel">
+            <div id="map" class="leaflet-map" aria-label="Interactive holiday lights map"></div>
+
+            <div class="map-top-controls">
+              <button class="map-fab" id="locateMeBtn" title="Center on my location" aria-label="Center on my location">
+                My GPS
+              </button>
+              <button class="map-fab mobile-only" id="mobileShowListBtn" aria-label="Show list view">
+                List (<span id="mobileListCount">0</span>)
+              </button>
+            </div>
+
+            <!-- Cruise & Drop Pins Floating Bar -->
+            <div id="cruiseFloatingBar" class="floating-bar cruise-bar hidden" role="region" aria-label="Cruise controls">
+              <div class="floating-bar-text">
+                <strong id="cruiseStatusTitle">Cruising Live &bull; 0 pins</strong>
+                <span>In-tab GPS only &bull; Passengers tap Drop Pin</span>
+              </div>
+              <div class="floating-bar-actions">
+                <button class="btn-sm btn-secondary hidden" id="clearTrailBtn">Clear Trail</button>
+                <button class="btn-sm btn-primary" id="dropPinBtn">Drop Pin</button>
+                <button class="btn-sm btn-danger-outline" id="stopCruiseBtn">Stop</button>
+              </div>
+            </div>
+
+            <!-- Route Quick Floating Bar -->
+            <div id="routeFloatingBar" class="floating-bar route-bar hidden" role="region" aria-label="Route summary">
+              <div class="floating-bar-text">
+                <strong id="floatingRouteTitle">0 stops in Evening Route</strong>
+                <span id="floatingRouteSub">Select 2+ stops to optimize</span>
+              </div>
+              <button class="btn-sm btn-primary" id="openRouteTabBtn">Optimize Route</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ROUTE PLANNER VIEW -->
+      <section id="viewRoute" class="view-pane">
+        <div class="container-narrow">
+          <div class="section-header">
+            <div>
+              <h2>Evening Light Tour Route</h2>
+              <p class="muted">Nearest-neighbor stop optimization with turn-by-turn export.</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn-sm btn-secondary" id="quickTourBtn">Quick Nearby Tour</button>
+              <button class="btn-sm btn-danger-outline" id="clearRouteBtn">Clear All</button>
+            </div>
+          </div>
+
+          <div class="route-options-card card">
+            <label class="toggle-row">
+              <input type="checkbox" id="optAutoOptimize" checked />
+              <span>Auto-optimize shortest driving order</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="optRoundTrip" />
+              <span>Round-trip back to start</span>
+            </label>
+            <label class="toggle-row">
+              <input type="checkbox" id="optStartMyLocation" />
+              <span>Start from my current GPS location</span>
+            </label>
+            <div class="slider-row">
+              <label for="dwellSlider">Minutes per stop: <strong id="dwellValueLabel">10 min</strong></label>
+              <input type="range" id="dwellSlider" min="5" max="30" step="5" value="10" />
+            </div>
+          </div>
+
+          <!-- Structure-only Sponsored Route Slot -->
+          <div class="card sponsored-slot">
+            <span class="badge badge-gold">Sponsored Route Slot</span>
+            <p class="muted">Optional local holiday trail sponsor placeholder (structure only &mdash; no payments active).</p>
+          </div>
+
+          <div id="routeSummaryBox" class="card route-summary hidden"></div>
+          <div id="routeStopsList" class="stack-list"></div>
+
+          <div id="routeExportRow" class="route-export-row hidden">
+            <a id="googleMapsLink" class="btn-primary link-btn" target="_blank" rel="noopener">Open in Google Maps</a>
+            <a id="appleMapsLink" class="btn-secondary link-btn" target="_blank" rel="noopener">Open in Apple Maps</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADD / EDIT DISPLAY VIEW -->
+      <section id="viewAdd" class="view-pane">
+        <div class="container-narrow">
+          <div class="section-header">
+            <div>
+              <h2 id="formHeading">Add a Light Display or Drive-By Cheer</h2>
+              <p class="muted">Share your home display or pin someone else's impressive house for street viewing.</p>
+            </div>
+            <button class="btn-sm btn-secondary hidden" id="cancelEditBtn">Cancel Edit</button>
+          </div>
+
+          <form id="displayForm" class="card form-stack">
+            <div class="field-group">
+              <label class="field-label">Who Are You Adding This For?</label>
+              <div class="segmented-row">
+                <button type="button" class="seg-btn active" data-role="NEIGHBORHOOD_HOME" id="roleHostBtn">
+                  My Home / Event
+                </button>
+                <button type="button" class="seg-btn" data-role="DRIVE_BY_CHEER" id="roleCheerBtn">
+                  Drive-By Cheer (Not My House)
+                </button>
+              </div>
+              <p id="driveByHelperNotice" class="info-callout hidden">
+                <strong>Drive-By Cheer Spot:</strong> Highlight a great house seen from a public street. Keep listings respectful of neighbors' private property.
+              </p>
+            </div>
+
+            <div class="field-group">
+              <label for="formCategory">Listing Category</label>
+              <select id="formCategory">
+                <option value="NEIGHBORHOOD_HOME">Neighborhood Home</option>
+                <option value="DRIVE_BY_CHEER">Drive-By Cheer Spot (Not My House)</option>
+                <option value="BIG_DISPLAY">Big Civic / Park Display</option>
+                <option value="TICKETED_ATTRACTION">Paid / Ticketed Event</option>
+                <option value="SANTA_ACTIVITY">Santa Photos &amp; Activity</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="formTitle">Display Name *</label>
+              <input type="text" id="formTitle" maxlength="80" required placeholder="e.g., Maple Lane Winter Sync" />
+            </div>
+
+            <div class="field-group">
+              <label for="formAddress">Street Address or Cross Streets *</label>
+              <div class="search-row">
+                <input type="text" id="formAddress" maxlength="160" required placeholder="e.g., 1419 Yamasi Trail, Jacksonville, FL" />
+                <button type="button" class="btn-sm btn-secondary" id="geocodeAddressBtn">Locate</button>
+                <button type="button" class="btn-sm btn-secondary" id="useMyGpsFormBtn">My GPS</button>
+              </div>
+              <small id="formCoordStatus" class="muted">Enter address and click Locate, or tap My GPS.</small>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="formNeighborhood">Neighborhood / City</label>
+                <input type="text" id="formNeighborhood" maxlength="60" placeholder="e.g., Mandarin" />
+              </div>
+              <div class="field-group">
+                <label for="formHours">Viewing Hours</label>
+                <input type="text" id="formHours" maxlength="50" value="5:30 PM – 10:00 PM" />
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="formStyle">Display Style</label>
+                <select id="formStyle">
+                  <option value="CLASSIC_WARM">Classic Warm Lights</option>
+                  <option value="MUSIC_SYNC">Music Synchronized</option>
+                  <option value="WONDERLAND">Winter Wonderland</option>
+                  <option value="INFLATABLES">Inflatables &amp; Lawn Art</option>
+                  <option value="INTERACTIVE">Interactive Walk-Through</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="formRadio">FM Radio Frequency (optional)</label>
+                <input type="text" id="formRadio" maxlength="20" placeholder="e.g., 90.3 FM" />
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="formDescription">Description</label>
+              <textarea id="formDescription" rows="2" maxlength="400" placeholder="Describe the lights, music, or special street tips..."></textarea>
+            </div>
+
+            <div class="field-group">
+              <label for="formHostNote">Short Host / Spotter Note (optional, max 140 chars)</label>
+              <input type="text" id="formHostNote" maxlength="140" placeholder="Quick helpful note for visitors..." />
+              <small id="noteCharCounter" class="muted">0/140</small>
+            </div>
+
+            <!-- Approach Options -->
+            <div class="field-group">
+              <label class="field-label">Approach Options</label>
+              <label class="check-row"><input type="checkbox" class="approach-cb" value="VIEW_FROM_CAR" checked /> View from the car</label>
+              <label class="check-row"><input type="checkbox" class="approach-cb" value="PARK_AND_WALK" /> Park and walk the display</label>
+              <label class="check-row"><input type="checkbox" class="approach-cb" value="ACCEPTING_CAROLERS" /> Accepting carolers (bell icon on pin) &mdash; <em>"Groups with an adult, please."</em></label>
+            </div>
+
+            <!-- Day Badges -->
+            <div class="field-group">
+              <label class="field-label">Special Holiday Day Badges</label>
+              <div class="btn-group">
+                <label class="check-row"><input type="checkbox" id="formOpenEve" /> &#127769; Christmas Eve</label>
+                <label class="check-row"><input type="checkbox" id="formOpenDay" /> &#127876; Christmas Day</label>
+              </div>
+            </div>
+
+            <!-- Community Tags -->
+            <div class="field-group">
+              <label class="field-label">Community Tags</label>
+              <div class="tags-grid">
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="EXTRA_WELCOME_DRIVE_BY" /> Extra welcome for drive-bys</label>
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="PANTRY_STOCKED" /> Pantry box stocked</label>
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="LITTLE_FREE_LIBRARY" /> Little free library</label>
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="CAROLERS_WELCOME" /> Carolers welcome</label>
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="LOCAL_GOODS" /> Local goods (cottage business)</label>
+                <label class="check-row"><input type="checkbox" class="tag-cb" value="HALLOWEEN_ON_CHRISTMAS" /> Halloween on Christmas</label>
+              </div>
+            </div>
+
+            <!-- Privacy & Terms -->
+            <div class="privacy-box">
+              <label class="check-row">
+                <input type="checkbox" id="formShowPublicly" />
+                <strong>I agree to show my location publicly.</strong>
+              </label>
+              <small id="privacyHelperText" class="muted">
+                Unchecked: address and approach status stay hidden to other visitors until you opt in.
+              </small>
+            </div>
+
+            <label class="check-row">
+              <input type="checkbox" id="formFeaturedSlot" />
+              <span>Request Featured Listing slot (structure only &mdash; no payment)</span>
+            </label>
+
+            <p class="terms-note">
+              Hosts are responsible for following local laws and rules for any food or goods they share or sell. No photos of children. No real-time tracking.
+            </p>
+
+            <button type="submit" class="btn-primary" id="submitDisplayBtn">Publish to Map</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- MY LIGHTS & SETTINGS VIEW -->
+      <section id="viewSaved" class="view-pane">
+        <div class="container-narrow">
+          <div class="section-header">
+            <div>
+              <h2>My Lights, Cruise Pins &amp; Favorites</h2>
+              <p class="muted">Manage listings you created, dropped cruise pins, saved favorites, and blocked spots.</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>My Added Listings</h3>
+            <div id="myListingsContainer" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>Dropped Cruise Pins</h3>
+            <div id="myCruisePinsContainer" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>Favorite Displays</h3>
+            <div id="favoritesContainer" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>Blocked Listings</h3>
+            <div id="blockedContainer" class="stack-list"></div>
+          </div>
+
+          <div class="card">
+            <h3>Support TwinkleMap</h3>
+            <p class="muted">Tip jar &amp; sponsorship links are structure-only placeholders with no payment processing enabled.</p>
+            <button class="btn-secondary" id="supportMapBtn">Support the Map</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Display Detail Modal -->
+    <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <span id="detailCategoryBadge" class="badge"></span>
+            <h2 id="detailTitle"></h2>
+          </div>
+          <button class="btn-sm btn-secondary" id="closeDetailModalBtn" aria-label="Close">Close</button>
+        </div>
+        <img id="detailHeroImg" class="detail-hero-img" alt="Holiday display illustration" />
+        <div id="detailBody" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Cruise Pin Detail Modal -->
+    <div id="cruisePinModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cruiseModalHeading">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="cruiseModalHeading">Dropped Cruise Pin</h2>
+          <button class="btn-sm btn-secondary" id="closeCruisePinModalBtn" aria-label="Close">Close</button>
+        </div>
+        <div class="modal-body form-stack">
+          <div id="cruisePinMeta" class="card subtle-card"></div>
+          <div class="field-group">
+            <label for="cruisePinTitleInput">Spot Name</label>
+            <input type="text" id="cruisePinTitleInput" maxlength="80" />
+          </div>
+          <div class="field-group">
+            <label for="cruisePinNoteInput">Drive-By Note (optional, max 140 chars)</label>
+            <textarea id="cruisePinNoteInput" rows="2" maxlength="140"></textarea>
+            <small id="cruisePinNoteCount" class="muted">0/140</small>
+          </div>
+          <p class="info-callout">
+            Drive-By Cheers highlight homes spotted from public streets. Please admire from your car and respect neighbors' private property.
+          </p>
+          <label class="check-row">
+            <input type="checkbox" id="cruisePinPublicCheck" />
+            <span>I agree to show this location publicly as a street-view Drive-By Cheer.</span>
+          </label>
+          <button class="btn-primary" id="publishCruisePinBtn">Share as Drive-By Cheer</button>
+          <div class="btn-group">
+            <button class="btn-sm btn-secondary" id="cruisePinFullEditorBtn">Full Editor</button>
+            <button class="btn-sm btn-secondary" id="cruisePinSaveNoteBtn">Save Note</button>
+            <button class="btn-sm btn-danger-outline" id="cruisePinDeleteBtn">Remove Pin</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+  </div>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    crossorigin=""
+  ></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

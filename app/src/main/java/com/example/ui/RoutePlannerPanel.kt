@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -102,6 +103,7 @@ fun RoutePlannerPanel(
   onSetDriveMode: (Boolean) -> Unit,
   onToggleStopVisited: (String) -> Unit,
   onFocusStopOnMap: (LightDisplay) -> Unit,
+  currentUserId: String = "",
   isGuest: Boolean = false,
   onRequireSignIn: (String) -> Unit = {},
   modifier: Modifier = Modifier,
@@ -109,6 +111,22 @@ fun RoutePlannerPanel(
   val context = LocalContext.current
   var showSaveDialog by remember { mutableStateOf(false) }
   var routeNameInput by remember { mutableStateOf("") }
+  var showSponsoredInfoDialog by remember { mutableStateOf(false) }
+
+  if (showSponsoredInfoDialog) {
+    AlertDialog(
+      onDismissRequest = { showSponsoredInfoDialog = false },
+      title = { Text("Sponsored Route Slot (Preview)") },
+      text = {
+        Text(
+          "This slot is reserved in the layout for future curated community routes. No paid sponsorships, ads, or payments are active."
+        )
+      },
+      confirmButton = {
+        TextButton(onClick = { showSponsoredInfoDialog = false }) { Text("Got it") }
+      },
+    )
+  }
 
   if (showSaveDialog) {
     AlertDialog(
@@ -211,6 +229,7 @@ fun RoutePlannerPanel(
   if (driveModeActive && optimizedRoute != null) {
     EveningDriveModePanel(
       route = optimizedRoute,
+      currentUserId = currentUserId,
       visitedStopIds = visitedStopIds,
       onToggleVisited = onToggleStopVisited,
       onExitDriveMode = { onSetDriveMode(false) },
@@ -242,8 +261,11 @@ fun RoutePlannerPanel(
               showSaveDialog = true
             }
           },
-          onShareClick = { ShareHelper.shareOptimizedRoute(context, optimizedRoute) },
+          onShareClick = {
+            ShareHelper.shareOptimizedRoute(context, optimizedRoute, currentUserId)
+          },
           onLaunchGoogleMaps = {
+            val publicStops = optimizedRoute.orderedStops.filter { it.isLocationPublicFor(currentUserId) }
             val origin =
               if (useCurrentLocationStart && currentLocation != null) {
                 RouteOrigin.CurrentLocation(currentLocation)
@@ -253,7 +275,7 @@ fun RoutePlannerPanel(
             val uri =
               RouteOptimizer.buildGoogleMapsDirectionsUri(
                 origin = origin,
-                orderedStops = optimizedRoute.orderedStops,
+                orderedStops = publicStops,
                 roundTrip = roundTrip,
               )
             if (uri != null) {
@@ -261,6 +283,44 @@ fun RoutePlannerPanel(
             }
           },
         )
+      }
+    }
+
+    item {
+      Card(
+        shape = RoundedCornerShape(16.dp),
+        colors =
+          CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+          ),
+        onClick = { showSponsoredInfoDialog = true },
+        modifier = Modifier.fillMaxWidth().testTag("sponsored_route_slot_card"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Icon(
+            imageVector = Icons.Default.StarOutline,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.secondary,
+            modifier = Modifier.size(20.dp),
+          )
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              text = "Sponsored Route Slot • Structure Only",
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.SemiBold,
+              color = MaterialTheme.colorScheme.onSecondaryContainer,
+            )
+            Text(
+              text = "Reserved placement for local holiday routes (no payments active)",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+            )
+          }
+        }
       }
     }
 
@@ -458,7 +518,7 @@ fun RoutePlannerPanel(
               overflow = TextOverflow.Ellipsis,
             )
             Text(
-              text = stop.addressLabel,
+              text = stop.visibleAddressFor(currentUserId),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
               maxLines = 1,
@@ -685,6 +745,7 @@ private fun SummaryStat(value: String, label: String) {
 @Composable
 private fun EveningDriveModePanel(
   route: OptimizedRouteResult,
+  currentUserId: String,
   visitedStopIds: Set<String>,
   onToggleVisited: (String) -> Unit,
   onExitDriveMode: () -> Unit,
@@ -730,10 +791,13 @@ private fun EveningDriveModePanel(
               style = MaterialTheme.typography.headlineSmall,
             )
             Text(
-              text = nextUnvisited.addressLabel,
+              text = nextUnvisited.visibleAddressFor(currentUserId),
               style = MaterialTheme.typography.bodySmall,
             )
-            val nextExpect = remember(nextUnvisited.id) { nextUnvisited.buildExpectationInfo() }
+            val nextPublic = nextUnvisited.isLocationPublicFor(currentUserId)
+            val nextExpect = remember(nextUnvisited.id, nextPublic) {
+              nextUnvisited.buildExpectationInfo(includeLocationAndApproach = nextPublic)
+            }
             Text(
               text = "${nextExpect.viewingFormat} • ${nextExpect.parkingAndCrowds}",
               style = MaterialTheme.typography.labelSmall,
@@ -768,6 +832,7 @@ private fun EveningDriveModePanel(
               }
               OutlinedButton(
                 onClick = {
+                  if (!nextPublic) return@OutlinedButton
                   val uri =
                     android.net.Uri.parse(
                       "google.navigation:q=${nextUnvisited.latitude},${nextUnvisited.longitude}"
@@ -783,6 +848,7 @@ private fun EveningDriveModePanel(
                     context.startActivity(Intent(Intent.ACTION_VIEW, webUri))
                   }
                 },
+                enabled = nextPublic,
                 modifier = Modifier.height(48.dp),
               ) {
                 Icon(Icons.Default.MyLocation, contentDescription = null)
@@ -833,7 +899,7 @@ private fun EveningDriveModePanel(
               textDecoration = if (visited) TextDecoration.LineThrough else null,
             )
             Text(
-              text = stop.addressLabel,
+              text = stop.visibleAddressFor(currentUserId),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
