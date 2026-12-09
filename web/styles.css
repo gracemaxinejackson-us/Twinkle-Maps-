@@ -613,3 +613,188 @@ input[type="search"], input[type="text"], textarea, select {
 #closeDetailModalBtn:hover, #closeCruisePinModalBtn:hover {
   background: var(--primary-hover);
 }
+/* First-visit welcome overlay + "How TwinkleMap works" panel */
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(4, 10, 18, 0.78);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+.welcome-card {
+  position: relative;
+  width: min(430px, 100%);
+  max-height: min(88dvh, 640px);
+  overflow-y: auto;
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  border: 1px solid rgba(246, 196, 83, 0.45);
+  border-radius: 18px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6), 0 0 44px rgba(246, 196, 83, 0.12);
+  padding: 26px 24px 22px;
+  color: var(--text);
+  text-align: left;
+}
+.welcome-card h2 {
+  margin: 0 34px 6px 0;
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+.welcome-sub {
+  margin: 0 0 16px;
+  color: var(--gold);
+  font-weight: 600;
+}
+.welcome-bullets {
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  font-size: 0.98rem;
+  line-height: 1.45;
+}
+.welcome-bullets li {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+.welcome-bullets .bullet-emoji {
+  flex: 0 0 auto;
+  font-size: 1.15rem;
+  line-height: 1.4;
+}
+.welcome-note {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.55;
+}
+.welcome-cta {
+  display: block;
+  width: 100%;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #08131f;
+  font: inherit;
+  font-weight: 800;
+  font-size: 1rem;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(246, 196, 83, 0.35);
+}
+.welcome-cta:hover { filter: brightness(1.07); }
+.welcome-cta:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.welcome-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 1.15rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.welcome-close:hover { background: rgba(255, 255, 255, 0.14); }
+.welcome-more {
+  display: block;
+  margin: 12px auto 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--gold);
+  font: inherit;
+  font-size: 0.9rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.welcome-section {
+  margin: 0 0 14px;
+  font-size: 0.95rem;
+  line-height: 1.55;
+}
+.welcome-section h3 {
+  margin: 18px 0 6px;
+  color: var(--gold);
+  font-size: 1rem;
+}
+.welcome-section p { margin: 0 0 8px; }
+.welcome-tip {
+  margin: 16px 0 0;
+  padding: 12px;
+  border: 1px dashed rgba(246, 196, 83, 0.5);
+  border-radius: 12px;
+  background: rgba(246, 196, 83, 0.07);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.welcome-tip strong { color: var(--text); }
+
+/* Round "i" info button with a gold sparkle and a tiny gold "!" badge */
+.info-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gold);
+  background: var(--surface-2);
+  color: var(--gold);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 0 12px rgba(246, 196, 83, 0.25);
+}
+.info-btn:hover { background: rgba(246, 196, 83, 0.16); }
+.info-btn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.info-btn .info-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--gold);
+  color: #08131f;
+  font-size: 0.68rem;
+  font-weight: 900;
+  font-style: normal;
+  line-height: 1;
+}
+.info-btn .info-sparkle {
+  position: absolute;
+  top: -7px;
+  left: -4px;
+  color: var(--gold);
+  font-size: 0.7rem;
+  line-height: 1;
+  pointer-events: none;
+  animation: info-sparkle 2.4s ease-in-out infinite;
+}
+@keyframes info-sparkle {
+  0%, 100% { opacity: 0.35; transform: scale(0.75) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.2) rotate(25deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .info-btn .info-sparkle { animation: none; }
+}
+@media (max-width: 560px) {
+  .welcome-overlay { padding: 14px; align-items: flex-end; }
+  .welcome-card { padding: 22px 18px 18px; }
+}
