@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -100,6 +101,7 @@ import com.example.model.CommunityTag
 import com.example.model.CruisePin
 import com.example.model.LightDisplay
 import com.example.model.StarterDisplays
+import com.example.model.distanceMetersBetweenCoords
 import com.example.routing.MapPoint
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -156,12 +158,15 @@ fun MapExploreScreen(
   val cruisePins by viewModel.cruisePins.collectAsStateWithLifecycle()
   val selectedCruisePinId by viewModel.selectedCruisePinId.collectAsStateWithLifecycle()
   val isPublishingCruisePin by viewModel.isPublishingCruisePin.collectAsStateWithLifecycle()
+  val liveUpdatedDisplayIds by viewModel.liveUpdatedDisplayIds.collectAsStateWithLifecycle()
 
   var showListOnCompact by remember { mutableStateOf(false) }
   var showAiTourSheet by remember { mutableStateOf(false) }
   var widePanelTab by remember(initialPanelTab) { mutableIntStateOf(initialPanelTab) }
   var cameraCommand by remember { mutableStateOf<MapCameraCommand?>(null) }
   var pendingStartCruise by remember { mutableStateOf(false) }
+  var isVerifyingCarolersLocation by remember { mutableStateOf(false) }
+  var pendingVerifyCarolersDisplay by remember { mutableStateOf<LightDisplay?>(null) }
 
   var hasLocationPermission by remember {
     mutableStateOf(
@@ -176,6 +181,33 @@ fun MapExploreScreen(
     cameraCommand = MapCameraCommand(target = pt, zoom = zoom, commandId = System.nanoTime())
   }
 
+  val runVerifyExactLocation: (LightDisplay) -> Unit = { targetDisplay ->
+    scope.launch {
+      isVerifyingCarolersLocation = true
+      val loc = locationHelper.getCurrentLocation()
+      isVerifyingCarolersLocation = false
+      if (loc != null) {
+        viewModel.updateCurrentLocation(loc)
+        val dist =
+          distanceMetersBetweenCoords(
+            loc.latitude,
+            loc.longitude,
+            targetDisplay.latitude,
+            targetDisplay.longitude,
+          )
+        if (dist <= 75.0) {
+          viewModel.showSnackbar("Verified at exact location — Accepting Carolers toggle unlocked!")
+        } else {
+          viewModel.showSnackbar(
+            "You are ~${dist.toInt()}m away. Move within 75m of ${targetDisplay.title} to toggle carolers."
+          )
+        }
+      } else {
+        viewModel.showSnackbar("Couldn't read live GPS right now. Try moving outdoors.")
+      }
+    }
+  }
+
   val locationPermissionLauncher =
     rememberLauncherForActivityResult(
       contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -186,25 +218,33 @@ fun MapExploreScreen(
       hasLocationPermission = granted
       val startCruiseNow = pendingStartCruise
       pendingStartCruise = false
+      val verifyDisplayNow = pendingVerifyCarolersDisplay
+      pendingVerifyCarolersDisplay = null
       if (granted) {
         if (startCruiseNow) {
           viewModel.setCruiseModeActive(true)
         }
-        scope.launch {
-          val loc = locationHelper.getCurrentLocation()
-          if (loc != null) {
-            viewModel.updateCurrentLocation(loc)
-            if (startCruiseNow) {
-              viewModel.onLiveLocationTick(loc)
-              issueCameraFocus(loc, 15.2)
-            } else {
-              viewModel.setUseCurrentLocationStart(true)
-              issueCameraFocus(loc, 14.0)
+        if (verifyDisplayNow != null) {
+          runVerifyExactLocation(verifyDisplayNow)
+        } else {
+          scope.launch {
+            val loc = locationHelper.getCurrentLocation()
+            if (loc != null) {
+              viewModel.updateCurrentLocation(loc)
+              if (startCruiseNow) {
+                viewModel.onLiveLocationTick(loc)
+                issueCameraFocus(loc, 15.2)
+              } else {
+                viewModel.setUseCurrentLocationStart(true)
+                issueCameraFocus(loc, 14.0)
+              }
             }
           }
         }
       } else if (startCruiseNow) {
         viewModel.showSnackbar("Location permission is needed for live Cruise & Drop Pins tracking.")
+      } else if (verifyDisplayNow != null) {
+        viewModel.showSnackbar("Location permission is required to verify you're at the exact address.")
       }
     }
 
@@ -290,9 +330,27 @@ fun MapExploreScreen(
         photos = selectedDisplayPhotos,
         currentUserId = viewModel.currentUserId,
         isGuest = isGuest,
+        currentLocation = currentLocation,
+        isVerifyingLocation = isVerifyingCarolersLocation,
         isUploadingPhoto = isUploadingPhoto,
         routeOrderNumber = orderedStopIndexMap[selectedDisplay.id],
         isFavorite = selectedDisplay.id in favoriteIds,
+        onToggleCarolers = { accepting ->
+          viewModel.toggleAcceptingCarolers(selectedDisplay, accepting)
+        },
+        onVerifyExactLocation = {
+          if (hasLocationPermission) {
+            runVerifyExactLocation(selectedDisplay)
+          } else {
+            pendingVerifyCarolersDisplay = selectedDisplay
+            locationPermissionLauncher.launch(
+              arrayOf(
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.ACCESS_FINE_LOCATION,
+              )
+            )
+          }
+        },
         onUploadPhoto = { uri, caption ->
           viewModel.uploadPhotoToAddress(
             context = context,
@@ -551,6 +609,11 @@ fun MapExploreScreen(
           currentUserId = viewModel.currentUserId,
           cruiseTrailPoints = cruiseTrailPoints,
           cruisePins = cruisePins,
+          highlightedDisplayIds = liveUpdatedDisplayIds,
+          onAreaZoneTap = { zone ->
+            issueCameraFocus(MapPoint(zone.latitude, zone.longitude), 12.8)
+            viewModel.onAreaZoneTapped(zone)
+          },
           onCruisePinTap = { pin -> viewModel.selectCruisePin(pin.id) },
           onMarkerTap = { display ->
             if (multiSelectMode) {
@@ -677,6 +740,11 @@ fun MapExploreScreen(
           currentUserId = viewModel.currentUserId,
           cruiseTrailPoints = cruiseTrailPoints,
           cruisePins = cruisePins,
+          highlightedDisplayIds = liveUpdatedDisplayIds,
+          onAreaZoneTap = { zone ->
+            issueCameraFocus(MapPoint(zone.latitude, zone.longitude), 12.8)
+            viewModel.onAreaZoneTapped(zone)
+          },
           onCruisePinTap = { pin -> viewModel.selectCruisePin(pin.id) },
           onMarkerTap = { display ->
             if (multiSelectMode) {
@@ -1135,31 +1203,6 @@ private fun SearchAndFilterHeader(
         modifier = Modifier.testTag("cruise_mode_chip"),
       )
 
-      FilterChip(
-        selected = cruiseModeActive,
-        onClick = onToggleCruiseMode,
-        leadingIcon = {
-          Icon(
-            imageVector = Icons.Default.DirectionsCar,
-            contentDescription = null,
-            modifier = Modifier.size(16.dp),
-          )
-        },
-        label = {
-          Text(
-            if (cruiseModeActive) "Cruising ($cruisePinCount pins)"
-            else "Cruise & Drop Pins"
-          )
-        },
-        colors =
-          FilterChipDefaults.filterChipColors(
-            selectedContainerColor = MaterialTheme.colorScheme.tertiary,
-            selectedLabelColor = MaterialTheme.colorScheme.onTertiary,
-            selectedLeadingIconColor = MaterialTheme.colorScheme.onTertiary,
-          ),
-        modifier = Modifier.testTag("cruise_mode_chip"),
-      )
-
       DisplayFilter.entries.forEach { filter ->
         FilterChip(
           selected = activeFilter == filter,
@@ -1169,6 +1212,15 @@ private fun SearchAndFilterHeader(
         )
       }
     }
+
+    Spacer(modifier = Modifier.height(4.dp))
+    Text(
+      text = "● Warm (5+)  ● Favorite (15+)  ★ Star Spot (30+)  ★ Area (60+)",
+      style = MaterialTheme.typography.labelSmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+    )
 
     Spacer(modifier = Modifier.height(4.dp))
 
@@ -1447,8 +1499,18 @@ private fun CruisePinDetailSheetContent(
           fontWeight = FontWeight.Bold,
         )
       }
-      IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
-        Icon(Icons.Default.Close, contentDescription = "Close pin sheet")
+      IconButton(
+        onClick = onDismiss,
+        modifier =
+          Modifier.size(48.dp)
+            .background(MaterialTheme.colorScheme.error, CircleShape)
+            .testTag("cruise_pin_close_btn"),
+      ) {
+        Icon(
+          Icons.Default.Close,
+          contentDescription = "Close pin sheet",
+          tint = MaterialTheme.colorScheme.onError,
+        )
       }
     }
 

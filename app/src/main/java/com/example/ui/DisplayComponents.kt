@@ -50,11 +50,13 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocalParking
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Streetview
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -71,6 +73,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -95,11 +98,13 @@ import coil.compose.AsyncImage
 import com.example.R
 import com.example.model.AdmissionType
 import com.example.model.ApproachOption
+import com.example.model.CheerTier
 import com.example.model.CommunityTag
 import com.example.model.DisplayPhoto
 import com.example.model.LightDisplay
 import com.example.model.ListingCategory
 import com.example.model.PhotoPreset
+import com.example.routing.MapPoint
 import java.io.File
 import java.util.Locale
 
@@ -133,6 +138,16 @@ fun DisplayPhotoBanner(
       AsyncImage(
         model = File(localPath),
         contentDescription = "${display.title} photo",
+        contentScale = ContentScale.Crop,
+        modifier = modifier,
+      )
+    }
+    !display.photoUrl.isNullOrBlank() -> {
+      AsyncImage(
+        model = display.photoUrl,
+        contentDescription = "${display.title} landmark photo",
+        placeholder = painterResource(id = fallbackRes),
+        error = painterResource(id = fallbackRes),
         contentScale = ContentScale.Crop,
         modifier = modifier,
       )
@@ -254,6 +269,23 @@ fun DisplayCard(
               modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             )
           }
+
+          val cheerTier = display.cheerTier
+          if (cheerTier != CheerTier.BASE) {
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = Color(cheerTier.pinHexColor).copy(alpha = 0.94f),
+            ) {
+              Text(
+                text = if (cheerTier.isStar) "★ Twinkle Star" else cheerTier.label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (cheerTier == CheerTier.STAR || cheerTier == CheerTier.RADIANT) Color(0xFF1E1400) else Color.White,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+              )
+            }
+          }
         }
 
         Row(
@@ -343,7 +375,7 @@ fun DisplayCard(
               text = "Accepting carolers (with adult)",
             )
           }
-          display.resolvedCommunityTags().forEach { tag ->
+          display.effectiveCommunityTags().forEach { tag ->
             FeaturePill(icon = null, text = tag.shortLabel)
           }
         }
@@ -403,19 +435,26 @@ fun DisplayCard(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          val cardTier = display.cheerTier
+          val cheerAccentColor =
+            if (cardTier == CheerTier.BASE) MaterialTheme.colorScheme.primary
+            else Color(cardTier.pinHexColor)
           OutlinedButton(
             onClick = onCheer,
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.height(48.dp).testTag("cheer_btn_${display.id}"),
           ) {
             Icon(
-              imageVector = Icons.Default.LocalFireDepartment,
+              imageVector = if (cardTier.isStar) Icons.Default.Star else Icons.Default.LocalFireDepartment,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.primary,
+              tint = cheerAccentColor,
               modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
-            Text(text = "${display.cheerCount} Cheers", style = MaterialTheme.typography.labelMedium)
+            Text(
+              text = if (cardTier.isStar) "★ ${display.cheerCount}" else "${display.cheerCount} Cheers",
+              style = MaterialTheme.typography.labelMedium,
+            )
           }
 
           Spacer(modifier = Modifier.width(10.dp))
@@ -541,9 +580,13 @@ fun DisplayDetailSheetContent(
   photos: List<DisplayPhoto>,
   currentUserId: String,
   isGuest: Boolean = false,
+  currentLocation: MapPoint? = null,
+  isVerifyingLocation: Boolean = false,
   isUploadingPhoto: Boolean,
   routeOrderNumber: Int?,
   isFavorite: Boolean,
+  onToggleCarolers: (Boolean) -> Unit = {},
+  onVerifyExactLocation: () -> Unit = {},
   onUploadPhoto: (Uri, String) -> Unit,
   onDeletePhoto: (String) -> Unit,
   onToggleRoute: () -> Unit,
@@ -667,9 +710,15 @@ fun DisplayDetailSheetContent(
               modifier =
                 Modifier.align(Alignment.TopEnd)
                   .padding(6.dp)
-                  .background(Color(0x990B1324), CircleShape),
+                  .size(48.dp)
+                  .background(MaterialTheme.colorScheme.error, CircleShape)
+                  .testTag("photo_preview_close_btn"),
             ) {
-              Icon(Icons.Default.Close, contentDescription = "Close photo", tint = Color.White)
+              Icon(
+                Icons.Default.Close,
+                contentDescription = "Close photo",
+                tint = MaterialTheme.colorScheme.onError,
+              )
             }
           }
           Spacer(modifier = Modifier.height(10.dp))
@@ -735,13 +784,13 @@ fun DisplayDetailSheetContent(
           Modifier.align(Alignment.TopEnd)
             .padding(10.dp)
             .size(48.dp)
-            .background(MaterialTheme.colorScheme.tertiary, CircleShape)
+            .background(MaterialTheme.colorScheme.error, CircleShape)
             .testTag("detail_top_close_btn"),
       ) {
         Icon(
           imageVector = Icons.Default.Close,
           contentDescription = "Close location details",
-          tint = MaterialTheme.colorScheme.onTertiary,
+          tint = MaterialTheme.colorScheme.onError,
         )
       }
 
@@ -787,6 +836,11 @@ fun DisplayDetailSheetContent(
       if (display.openChristmasDay) {
         FeaturePill(icon = null, text = "🎄 Christmas Day")
       }
+      val detailTier = display.cheerTier
+      FeaturePill(
+        icon = if (detailTier.isStar) Icons.Default.Star else Icons.Default.LocalFireDepartment,
+        text = display.cheerProgressLabel(),
+      )
     }
 
     if (display.resolvedCategory == ListingCategory.DRIVE_BY_CHEER) {
@@ -908,9 +962,15 @@ fun DisplayDetailSheetContent(
 
     // Community Details Card (Pantry & community info always free; full details unlocked by Google Sign-In)
     val freeCommunityTags =
-      display.resolvedCommunityTags().filter {
+      display.effectiveCommunityTags().filter {
         it == CommunityTag.PANTRY_STOCKED || it == CommunityTag.LITTLE_FREE_LIBRARY
       }
+    val isHomeOwner = display.isHomeOwner(currentUserId)
+    val isOnSiteForCarolers =
+      display.isUserAtExactLocation(currentLocation?.latitude, currentLocation?.longitude)
+    val canToggleCarolers = isHomeOwner || isOnSiteForCarolers
+    val currentlyAcceptingCarolers = display.acceptsCarolers()
+
     Card(
       shape = RoundedCornerShape(18.dp),
       colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -995,7 +1055,7 @@ fun DisplayDetailSheetContent(
           }
         } else {
           if (locationPublic) {
-            val approaches = display.resolvedApproachOptions()
+            val approaches = display.effectiveApproachOptions()
             if (approaches.isNotEmpty()) {
               Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
@@ -1027,7 +1087,96 @@ fun DisplayDetailSheetContent(
             }
           }
 
-          val allTags = display.resolvedCommunityTags()
+          Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(
+              modifier = Modifier.padding(12.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Row(
+                  verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Default.NotificationsActive,
+                    contentDescription = null,
+                    tint =
+                      if (currentlyAcceptingCarolers) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                  )
+                  Spacer(modifier = Modifier.width(8.dp))
+                  Column {
+                    Text(
+                      text = "Accepting Carolers",
+                      style = MaterialTheme.typography.labelLarge,
+                      fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                      text =
+                        if (currentlyAcceptingCarolers) "Groups with an adult, please."
+                        else "Not currently flagged for caroling",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                  }
+                }
+                Switch(
+                  checked = currentlyAcceptingCarolers,
+                  enabled = canToggleCarolers,
+                  onCheckedChange = { checked -> onToggleCarolers(checked) },
+                  modifier = Modifier.testTag("detail_carolers_switch"),
+                )
+              }
+
+              Text(
+                text =
+                  when {
+                    isHomeOwner ->
+                      "You're the homeowner — toggle accepting carolers anytime."
+                    isOnSiteForCarolers ->
+                      "Verified via live GPS at this location — you can toggle accepting carolers."
+                    else ->
+                      "Locked: only the homeowner or someone at the exact location (within 75m via live GPS) can toggle accepting carolers."
+                  },
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                  if (canToggleCarolers) MaterialTheme.colorScheme.secondary
+                  else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+
+              if (!canToggleCarolers) {
+                FilledTonalButton(
+                  onClick = onVerifyExactLocation,
+                  enabled = !isVerifyingLocation,
+                  shape = RoundedCornerShape(10.dp),
+                  modifier = Modifier.fillMaxWidth().height(42.dp).testTag("detail_verify_gps_carolers_btn"),
+                ) {
+                  if (isVerifyingLocation) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                  } else {
+                    Icon(
+                      Icons.Default.MyLocation,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                  Spacer(modifier = Modifier.width(6.dp))
+                  Text(if (isVerifyingLocation) "Checking GPS..." else "Verify GPS at Location")
+                }
+              }
+            }
+          }
+
+          val allTags = display.effectiveCommunityTags()
           if (allTags.isNotEmpty()) {
             FlowRow(
               horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -1062,7 +1211,7 @@ fun DisplayDetailSheetContent(
             }
           }
 
-          if (display.resolvedApproachOptions().isEmpty() && allTags.isEmpty() && note.isEmpty()) {
+          if (display.effectiveApproachOptions().isEmpty() && allTags.isEmpty() && note.isEmpty()) {
             Text(
               text = "Community Details unlocked! No extra tags or host notes were added for this stop yet.",
               style = MaterialTheme.typography.bodySmall,
@@ -1275,14 +1424,24 @@ fun DisplayDetailSheetContent(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+      val sheetTier = display.cheerTier
       OutlinedButton(
         onClick = onCheer,
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.weight(1f).height(48.dp),
       ) {
-        Icon(Icons.Default.LocalFireDepartment, contentDescription = null)
+        Icon(
+          imageVector = if (sheetTier.isStar) Icons.Default.Star else Icons.Default.LocalFireDepartment,
+          contentDescription = null,
+          tint =
+            if (sheetTier == CheerTier.BASE) MaterialTheme.colorScheme.primary
+            else Color(sheetTier.pinHexColor),
+        )
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Cheer (${display.cheerCount})")
+        Text(
+          if (sheetTier.isStar) "★ Star (${display.cheerCount})"
+          else "Cheer (${display.cheerCount})",
+        )
       }
       OutlinedButton(
         onClick = onToggleFavorite,
@@ -1320,8 +1479,8 @@ fun DisplayDetailSheetContent(
         shape = RoundedCornerShape(14.dp),
         colors =
           ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.tertiary,
-            contentColor = MaterialTheme.colorScheme.onTertiary,
+            containerColor = MaterialTheme.colorScheme.error,
+            contentColor = MaterialTheme.colorScheme.onError,
           ),
         modifier = Modifier.weight(1f).height(48.dp).testTag("detail_close_btn"),
       ) {

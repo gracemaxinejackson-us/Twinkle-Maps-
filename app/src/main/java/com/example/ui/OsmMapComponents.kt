@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
@@ -20,10 +21,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.model.AdmissionType
+import com.example.model.AreaCheerZone
+import com.example.model.CheerTier
 import com.example.model.CruisePin
 import com.example.model.LightDisplay
 import com.example.model.ListingCategory
+import com.example.model.computeAreaCheerZones
 import com.example.routing.MapPoint
+import kotlin.math.cos
+import kotlin.math.sin
 import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapEventsReceiver
 import org.osmdroid.tileprovider.MapTileProviderBasic
@@ -36,6 +42,7 @@ import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.MapEventsOverlay
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import org.osmdroid.views.overlay.TilesOverlay
 import java.io.File
@@ -139,6 +146,8 @@ fun TwinkleOsmMap(
   currentUserId: String = "",
   cruiseTrailPoints: List<MapPoint> = emptyList(),
   cruisePins: List<CruisePin> = emptyList(),
+  highlightedDisplayIds: Set<String> = emptySet(),
+  onAreaZoneTap: (AreaCheerZone) -> Unit = {},
   onCruisePinTap: (CruisePin) -> Unit = {},
   onMarkerTap: (LightDisplay) -> Unit,
   modifier: Modifier = Modifier,
@@ -147,6 +156,8 @@ fun TwinkleOsmMap(
   val lifecycleOwner = LocalLifecycleOwner.current
   val currentOnMarkerTap by rememberUpdatedState(onMarkerTap)
   val currentOnCruisePinTap by rememberUpdatedState(onCruisePinTap)
+  val currentOnAreaZoneTap by rememberUpdatedState(onAreaZoneTap)
+  val areaZones = remember(displays) { computeAreaCheerZones(displays) }
 
   val refTileProvider = remember {
     initOsmDroidConfig(context)
@@ -282,12 +293,45 @@ fun TwinkleOsmMap(
         view.overlays.add(myLocMarker)
       }
 
+      // Area Cheer Zones (glowing Coral blocks -> Golden Star neighborhoods)
+      areaZones.forEach { zone ->
+        val center = GeoPoint(zone.latitude, zone.longitude)
+        val halo =
+          Polygon(view).apply {
+            points = Polygon.pointsAsCircle(center, zone.radiusMeters)
+            fillPaint.color = if (zone.isStarArea) 0x26FACC15 else 0x1AF97316
+            outlinePaint.color = if (zone.isStarArea) 0xB8F6C453.toInt() else 0x80F97316.toInt()
+            outlinePaint.strokeWidth = if (zone.isStarArea) 4.0f else 2.5f
+          }
+        view.overlays.add(halo)
+
+        if (zone.isStarArea) {
+          val starHub =
+            Marker(view).apply {
+              position = center
+              setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+              infoWindow = null
+              title = "${zone.name} (${zone.totalCheers} cheers)"
+              icon = createAreaStarBadgeDrawable(context, zone)
+              setOnMarkerClickListener { _, _ ->
+                currentOnAreaZoneTap(zone)
+                true
+              }
+            }
+          view.overlays.add(starHub)
+        }
+      }
+
       displays.forEach { display ->
         val routeOrder = orderedStopIndexMap[display.id]
+        val tier = display.cheerTier
         val baseColor =
           when {
             !display.activeTonight -> 0xFF6B7280.toInt()
             routeOrder != null -> 0xFFF6C453.toInt()
+            tier == CheerTier.STAR -> CheerTier.STAR.pinHexColor
+            tier == CheerTier.RADIANT -> CheerTier.RADIANT.pinHexColor
+            tier == CheerTier.WARM -> CheerTier.WARM.pinHexColor
             display.resolvedCategory == ListingCategory.DRIVE_BY_CHEER -> 0xFF0284C7.toInt()
             display.resolvedCategory == ListingCategory.SANTA_ACTIVITY ||
               display.resolvedAdmission == AdmissionType.PAID -> 0xFFD64550.toInt()
@@ -307,6 +351,8 @@ fun TwinkleOsmMap(
                 stopNumber = routeOrder,
                 activeTonight = display.activeTonight,
                 showBell = display.showsPinBellFor(currentUserId),
+                isStar = display.activeTonight && tier.isStar,
+                hasLivePulse = display.id in highlightedDisplayIds,
               )
             setOnMarkerClickListener { _, _ ->
               currentOnMarkerTap(display)
@@ -452,61 +498,168 @@ fun OsmPinPickerMap(
   )
 }
 
+private fun buildStarPath(
+  cx: Float,
+  cy: Float,
+  outerRadius: Float,
+  innerRadius: Float,
+): Path {
+  val path = Path()
+  var angle = -Math.PI / 2.0
+  val step = Math.PI / 5.0
+  for (i in 0 until 10) {
+    val r = if (i % 2 == 0) outerRadius else innerRadius
+    val px = cx + (r * cos(angle)).toFloat()
+    val py = cy + (r * sin(angle)).toFloat()
+    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+    angle += step
+  }
+  path.close()
+  return path
+}
+
+private fun createAreaStarBadgeDrawable(
+  context: Context,
+  zone: AreaCheerZone,
+): BitmapDrawable {
+  val density = context.resources.displayMetrics.density
+  val sizePx = (44f * density).toInt().coerceAtLeast(44)
+  val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+  val canvas = Canvas(bitmap)
+  val cx = sizePx / 2f
+  val cy = sizePx / 2f
+
+  canvas.drawCircle(
+    cx,
+    cy,
+    20f * density,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x55FACC15 },
+  )
+  val starPath = buildStarPath(cx, cy, 16f * density, 7.2f * density)
+  canvas.drawPath(
+    starPath,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFFACC15.toInt()
+      style = Paint.Style.FILL
+    },
+  )
+  canvas.drawPath(
+    starPath,
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFB45309.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 2.0f * density
+    },
+  )
+  val badgePaint =
+    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFF1E1400.toInt()
+      textSize = 9.5f * density
+      typeface = Typeface.DEFAULT_BOLD
+      textAlign = Paint.Align.CENTER
+    }
+  val textY = cy - (badgePaint.descent() + badgePaint.ascent()) / 2f
+  canvas.drawText(zone.displayCount.toString(), cx, textY, badgePaint)
+  return BitmapDrawable(context.resources, bitmap)
+}
+
 private fun createFestivePinDrawable(
   context: Context,
   fillColor: Int,
   stopNumber: Int?,
   activeTonight: Boolean,
   showBell: Boolean = false,
+  isStar: Boolean = false,
+  hasLivePulse: Boolean = false,
 ): BitmapDrawable {
   val density = context.resources.displayMetrics.density
-  val diameterPx = ((if (stopNumber != null) 44f else 38f) * density).toInt().coerceAtLeast(38)
+  val baseDp = if (isStar) 46f else if (stopNumber != null) 44f else 38f
+  val diameterPx = (baseDp * density).toInt().coerceAtLeast(38)
   val bitmap = Bitmap.createBitmap(diameterPx, diameterPx, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   val cx = diameterPx / 2f
   val cy = diameterPx / 2f
-  val radius = diameterPx / 2f - 4f * density
+  val radius = diameterPx / 2f - 4.5f * density
+
+  if (hasLivePulse) {
+    canvas.drawCircle(
+      cx,
+      cy,
+      radius + 3.8f * density,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x8838BDF8.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.6f * density
+      },
+    )
+  }
 
   if (activeTonight) {
     val glowPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = (fillColor and 0x00FFFFFF) or 0x44000000
+        color = (fillColor and 0x00FFFFFF) or if (isStar) 0x66000000 else 0x44000000
       }
     canvas.drawCircle(cx, cy, radius + 2.5f * density, glowPaint)
   }
 
-  val fillPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = fillColor
-      style = Paint.Style.FILL
-    }
-  canvas.drawCircle(cx, cy, radius, fillPaint)
+  if (isStar) {
+    val starPath = buildStarPath(cx, cy, radius + 1.5f * density, (radius + 1.5f * density) * 0.46f)
+    canvas.drawPath(
+      starPath,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = fillColor
+        style = Paint.Style.FILL
+      },
+    )
+    canvas.drawPath(
+      starPath,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.0f * density
+      },
+    )
+  } else {
+    val fillPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = fillColor
+        style = Paint.Style.FILL
+      }
+    canvas.drawCircle(cx, cy, radius, fillPaint)
 
-  val borderPaint =
-    Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFFFFFFF.toInt()
-      style = Paint.Style.STROKE
-      strokeWidth = 2.4f * density
-    }
-  canvas.drawCircle(cx, cy, radius, borderPaint)
+    val borderPaint =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 2.4f * density
+      }
+    canvas.drawCircle(cx, cy, radius, borderPaint)
+  }
 
   if (stopNumber != null) {
     val textPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF1E1400.toInt()
-        textSize = 14f * density
+        textSize = if (isStar) 12.5f * density else 14f * density
         typeface = Typeface.DEFAULT_BOLD
         textAlign = Paint.Align.CENTER
       }
     val textY = cy - (textPaint.descent() + textPaint.ascent()) / 2f
     canvas.drawText(stopNumber.toString(), cx, textY, textPaint)
-  } else {
+  } else if (!isStar) {
     val centerPaint =
       Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFFFFFFF.toInt()
         style = Paint.Style.FILL
       }
     canvas.drawCircle(cx, cy, 4.2f * density, centerPaint)
+  } else {
+    val innerGem =
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF92400E.toInt()
+        style = Paint.Style.FILL
+      }
+    canvas.drawCircle(cx, cy, 2.6f * density, innerGem)
   }
 
   if (showBell) {

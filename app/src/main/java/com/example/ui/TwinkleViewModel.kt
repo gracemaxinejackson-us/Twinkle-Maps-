@@ -13,6 +13,8 @@ import com.example.data.PreferencesRepository
 import com.example.data.TwinkleRepository
 import com.example.model.AdmissionType
 import com.example.model.ApproachOption
+import com.example.model.AreaCheerZone
+import com.example.model.CheerTier
 import com.example.model.CommunityTag
 import com.example.model.CruisePin
 import com.example.model.DisplayPhoto
@@ -22,11 +24,13 @@ import com.example.model.ListingCategory
 import com.example.model.PhotoPreset
 import com.example.model.SavedRoute
 import com.example.model.StarterDisplays
+import com.example.model.isWithinExactLocation
 import com.example.routing.MapPoint
 import com.example.routing.OptimizedRouteResult
 import com.example.routing.RoadRoutingClient
 import com.example.routing.RouteOrigin
 import com.google.firebase.firestore.FirebaseFirestoreException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -200,6 +204,9 @@ class TwinkleViewModel(
   private val _isPublishingCruisePin = MutableStateFlow(false)
   val isPublishingCruisePin: StateFlow<Boolean> = _isPublishingCruisePin.asStateFlow()
 
+  private val _liveUpdatedDisplayIds = MutableStateFlow<Set<String>>(emptySet())
+  val liveUpdatedDisplayIds: StateFlow<Set<String>> = _liveUpdatedDisplayIds.asStateFlow()
+
   private val _snackbarMessage = MutableStateFlow<String?>(null)
   val snackbarMessage: StateFlow<String?> = _snackbarMessage.asStateFlow()
 
@@ -359,7 +366,8 @@ class TwinkleViewModel(
         myDisplaysState,
         preferences.localPhotosMap,
         _showcaseCheerOffsets,
-      ) { pubState, myState, localPhotos, cheerOffsets ->
+        preferences.carolersOverridesMap,
+      ) { pubState, myState, localPhotos, cheerOffsets, carolersOverrides ->
         val firestoreDisplays =
           ((pubState as? UiState.Success)?.data.orEmpty() +
               (myState as? UiState.Success)?.data.orEmpty())
@@ -367,7 +375,10 @@ class TwinkleViewModel(
 
         val starterWithCheers =
           StarterDisplays.showcaseDisplays.map { seed ->
-            seed.copy(cheerCount = seed.cheerCount + (cheerOffsets[seed.id] ?: 0L))
+            seed.copy(
+              cheerCount = seed.cheerCount + (cheerOffsets[seed.id] ?: 0L),
+              carolersOverride = carolersOverrides[seed.id] ?: seed.carolersOverride,
+            )
           }
 
         (firestoreDisplays + starterWithCheers).map { display ->
@@ -416,7 +427,7 @@ class TwinkleViewModel(
               item.displayStyle.label.lowercase().contains(trimmed) ||
               item.resolvedCategory.label.lowercase().contains(trimmed) ||
               item.ticketPriceLabel.orEmpty().lowercase().contains(trimmed) ||
-              item.resolvedCommunityTags().any { it.label.lowercase().contains(trimmed) }
+              item.effectiveCommunityTags().any { it.label.lowercase().contains(trimmed) }
           val matchesFilter =
             when (filter) {
               DisplayFilter.ALL -> true
@@ -440,7 +451,7 @@ class TwinkleViewModel(
               DayFilter.CHRISTMAS_EVE -> item.openChristmasEve
               DayFilter.CHRISTMAS_DAY -> item.openChristmasDay
             }
-          val itemTags = item.resolvedCommunityTags().toSet()
+          val itemTags = item.effectiveCommunityTags().toSet()
           val matchesTags = tags.isEmpty() || tags.all { it in itemTags }
           matchesQuery && matchesFilter && matchesDay && matchesTags
         }
@@ -457,6 +468,44 @@ class TwinkleViewModel(
     if (!isGuest) {
       viewModelScope.launch {
         repository.ensureUserProfile(currentUserId, currentUserDisplayName)
+      }
+      viewModelScope.launch {
+        var initialized = false
+        var previousSnapshot = emptyMap<String, LightDisplay>()
+        publicDisplaysState.collect { state ->
+          if (state is UiState.Success) {
+            val currentMap = state.data.associateBy { it.id }
+            if (initialized) {
+              val added = state.data.filter { it.id !in previousSnapshot }
+              val promotedToStar =
+                state.data.filter { item ->
+                  val prev = previousSnapshot[item.id]
+                  prev != null && !prev.cheerTier.isStar && item.cheerTier.isStar
+                }
+              val cheered =
+                state.data.filter { item ->
+                  val prev = previousSnapshot[item.id]
+                  prev != null && item.cheerCount > prev.cheerCount
+                }
+              val highlightIds = (added + promotedToStar + cheered).map { it.id }.toSet()
+              if (highlightIds.isNotEmpty()) {
+                pulseLiveDisplays(highlightIds)
+                when {
+                  added.isNotEmpty() -> {
+                    val first = added.first()
+                    _snackbarMessage.value = "Live update: ${first.title} added to the map!"
+                  }
+                  promotedToStar.isNotEmpty() -> {
+                    val first = promotedToStar.first()
+                    _snackbarMessage.value = "★ ${first.title} just became a Twinkle Star!"
+                  }
+                }
+              }
+            }
+            initialized = true
+            previousSnapshot = currentMap
+          }
+        }
       }
     }
     viewModelScope.launch {
@@ -1069,20 +1118,82 @@ class TwinkleViewModel(
 
   fun cheerDisplay(display: LightDisplay) {
     if (!requireSignedInForAction("Sign in with Google to cheer or review displays.")) return
+    val nextCount = display.cheerCount + 1L
+    val justReachedStar = !display.cheerTier.isStar && CheerTier.fromCheers(nextCount).isStar
+    pulseLiveDisplays(setOf(display.id))
     if (display.showcaseSeed) {
       val current = _showcaseCheerOffsets.value.toMutableMap()
       current[display.id] = (current[display.id] ?: 0L) + 1L
       _showcaseCheerOffsets.value = current
-      _snackbarMessage.value = "Sent holiday cheer to ${display.title}!"
+      _snackbarMessage.value =
+        if (justReachedStar) "★ ${display.title} reached ${CheerTier.STAR_THRESHOLD} cheers & turned into a Star!"
+        else "Sent holiday cheer to ${display.title}!"
       return
     }
     viewModelScope.launch {
       repository
         .cheerDisplay(display.id)
-        .onSuccess { _snackbarMessage.value = "Sent holiday cheer!" }
+        .onSuccess {
+          _snackbarMessage.value =
+            if (justReachedStar) "★ ${display.title} reached ${CheerTier.STAR_THRESHOLD} cheers & turned into a Star!"
+            else "Sent holiday cheer!"
+        }
         .onFailure { err ->
           _snackbarMessage.value = err.localizedMessage ?: "Could not send cheer."
         }
+    }
+  }
+
+  fun toggleAcceptingCarolers(display: LightDisplay, accepting: Boolean) {
+    if (!requireSignedInForAction("Sign in with Google to update Accepting Carolers at a location.")) {
+      return
+    }
+    val userPt = _currentLocation.value
+    if (!display.canToggleCarolers(currentUserId, userPt?.latitude, userPt?.longitude)) {
+      _snackbarMessage.value =
+        if (display.resolvedCategory == ListingCategory.DRIVE_BY_CHEER) {
+          "Verify your live GPS at this exact location (within 75m) to toggle carolers."
+        } else {
+          "Only the homeowner or someone verified at the exact location can toggle accepting carolers."
+        }
+      return
+    }
+    pulseLiveDisplays(setOf(display.id))
+    val statusMsg =
+      if (accepting) "Accepting carolers enabled for ${display.title}!"
+      else "Accepting carolers turned off for ${display.title}."
+    if (display.showcaseSeed) {
+      viewModelScope.launch {
+        preferences.saveLocalCarolersOverride(display.id, accepting)
+        _snackbarMessage.value = statusMsg
+      }
+      return
+    }
+    viewModelScope.launch {
+      repository
+        .toggleAcceptingCarolers(display, accepting)
+        .onSuccess { _snackbarMessage.value = statusMsg }
+        .onFailure { err ->
+          _snackbarMessage.value = err.localizedMessage ?: "Could not update caroler status."
+        }
+    }
+  }
+
+  fun onAreaZoneTapped(zone: AreaCheerZone) {
+    _snackbarMessage.value =
+      if (zone.isStarArea) {
+        "★ Star Neighborhood: ${zone.name} (${zone.totalCheers} cheers across ${zone.displayCount} spots)"
+      } else {
+        "${zone.name}: ${zone.totalCheers} cheers across ${zone.displayCount} spots"
+      }
+  }
+
+  private fun pulseLiveDisplays(ids: Set<String>) {
+    if (ids.isEmpty()) return
+    viewModelScope.launch {
+      _liveUpdatedDisplayIds.value = _liveUpdatedDisplayIds.value + ids
+      delay(4500L)
+      _liveUpdatedDisplayIds.value = _liveUpdatedDisplayIds.value - ids
     }
   }
 
@@ -1193,10 +1304,10 @@ class TwinkleViewModel(
         activeTonight = display.activeTonight,
         photoPreset = display.resolvedPhotoPreset,
         showLocationPublicly = display.showLocationPublicly,
-        approachOptions = display.resolvedApproachOptions().toSet(),
+        approachOptions = display.effectiveApproachOptions().toSet(),
         openChristmasEve = display.openChristmasEve,
         openChristmasDay = display.openChristmasDay,
-        communityTags = display.resolvedCommunityTags().toSet(),
+        communityTags = display.effectiveCommunityTags().toSet(),
         hostNote = display.hostNote.orEmpty(),
         featuredRequested = display.featuredRequested,
       )
@@ -1234,8 +1345,30 @@ class TwinkleViewModel(
     val startStr = formatSimpleHour(draft.startHour24)
     val endStr = formatSimpleHour(draft.endHour24)
     val viewingHours = "$startStr – $endStr"
+    val userLoc = _currentLocation.value
+    val canIncludeCarolers =
+      draft.category != ListingCategory.DRIVE_BY_CHEER ||
+        isWithinExactLocation(
+          userLat = userLoc?.latitude,
+          userLng = userLoc?.longitude,
+          targetLat = draft.latitude,
+          targetLng = draft.longitude,
+        )
+    val sanitizedApproaches =
+      if (canIncludeCarolers) draft.approachOptions
+      else draft.approachOptions - ApproachOption.ACCEPTING_CAROLERS
+    val sanitizedTags =
+      if (canIncludeCarolers) draft.communityTags
+      else draft.communityTags - CommunityTag.CAROLERS_WELCOME
     val syncedWalkThrough =
-      draft.walkThrough || ApproachOption.PARK_AND_WALK in draft.approachOptions
+      draft.walkThrough || ApproachOption.PARK_AND_WALK in sanitizedApproaches
+    val explicitCarolers =
+      if (canIncludeCarolers) {
+        ApproachOption.ACCEPTING_CAROLERS in sanitizedApproaches ||
+          CommunityTag.CAROLERS_WELCOME in sanitizedTags
+      } else {
+        null
+      }
 
     val model =
       LightDisplay(
@@ -1264,12 +1397,13 @@ class TwinkleViewModel(
         activeTonight = draft.activeTonight,
         photoPreset = draft.photoPreset.wireValue,
         showLocationPublicly = draft.showLocationPublicly,
-        approachOptions = draft.approachOptions.map { it.wireValue },
+        approachOptions = sanitizedApproaches.map { it.wireValue },
         openChristmasEve = draft.openChristmasEve,
         openChristmasDay = draft.openChristmasDay,
-        communityTags = draft.communityTags.map { it.wireValue },
+        communityTags = sanitizedTags.map { it.wireValue },
         hostNote = cleanHostNote.ifBlank { null },
         featuredRequested = draft.featuredRequested,
+        carolersOverride = explicitCarolers,
       )
 
     viewModelScope.launch {

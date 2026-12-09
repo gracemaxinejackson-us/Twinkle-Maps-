@@ -7,6 +7,9 @@ const STORAGE_KEYS = {
   favorites: "twinkle_web_favorites_v1",
   blocked: "twinkle_web_blocked_v1",
   cheers: "twinkle_web_cheers_v1",
+  carolersOverrides: "twinkle_web_carolers_v1",
+  photos: "twinkle_web_photos_v1",
+  installDismissed: "twinkle_web_install_dismissed_v1",
   nightMap: "twinkle_web_night_map_v1",
   localUserId: "twinkle_web_local_uid_v1",
 };
@@ -36,15 +39,6 @@ const APPROACH_LABELS = {
   PARK_AND_WALK: "Park and walk the display",
   ACCEPTING_CAROLERS: "Accepting carolers (Groups with an adult, please.)",
 };
-
-const PUBLIC_CATEGORIES = ["BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"];
-function effectiveApproachOptions(d) {
-  const opts = [...(d.approachOptions || [])];
-  if (PUBLIC_CATEGORIES.includes(d.listingCategory) && !opts.includes("ACCEPTING_CAROLERS")) {
-    opts.push("ACCEPTING_CAROLERS");
-  }
-  return opts;
-}
 
 function getOrCreateLocalUid() {
   let uid = localStorage.getItem(STORAGE_KEYS.localUserId);
@@ -92,8 +86,27 @@ function haversineMiles(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
+const EXACT_LOCATION_RADIUS_METERS = 75;
+
+function distanceMeters(lat1, lng1, lat2, lng2) {
+  return haversineMiles(lat1, lng1, lat2, lng2) * 1609.344;
+}
+
+function isWithinExactLocation(userLoc, targetLat, targetLng, maxMeters = EXACT_LOCATION_RADIUS_METERS) {
+  if (!userLoc || typeof userLoc.lat !== "number" || typeof userLoc.lng !== "number") return false;
+  return distanceMeters(userLoc.lat, userLoc.lng, targetLat, targetLng) <= maxMeters;
+}
+
 function isLocationPublic(display, viewerId) {
   return Boolean(display.showcaseSeed || display.showLocationPublicly || (viewerId && display.ownerId === viewerId));
+}
+
+function isHomeOwner(display, viewerId) {
+  return !display.showcaseSeed && Boolean(viewerId) && display.ownerId === viewerId && display.listingCategory !== "DRIVE_BY_CHEER";
+}
+
+function canToggleCarolers(display, viewerId, userLoc) {
+  return isHomeOwner(display, viewerId) || isWithinExactLocation(userLoc, display.latitude, display.longitude);
 }
 
 function categoryBadge(cat) {
@@ -117,6 +130,7 @@ const state = {
   favorites: new Set(readJson(STORAGE_KEYS.favorites, [])),
   blockedIds: new Set(readJson(STORAGE_KEYS.blocked, [])),
   cheeredMap: readJson(STORAGE_KEYS.cheers, {}),
+  carolersOverrides: readJson(STORAGE_KEYS.carolersOverrides, {}),
   searchQuery: "",
   activeFilter: "ALL",
   dayFilter: "ALL", // ALL | EVE | DAY
@@ -137,8 +151,211 @@ const state = {
   activeCruisePinId: null,
   activeDetailId: null,
   mobileListOpen: false,
+  enteredApp: false,
   firebaseApi: null,
+  pendingCloudCheers: {},
+  livePulseIds: new Set(),
+  localPhotosByDisplay: readJson(STORAGE_KEYS.photos, {}),
+  cloudPhotosByDisplay: {},
+  pendingFormPhotoBase64: null,
+  activeLightboxPhoto: null,
+  photoUnsubscribe: null,
+  subscribedPhotoDisplayId: null,
 };
+
+function photoDataUrlFromBase64(b64) {
+  if (!b64) return "";
+  return String(b64).startsWith("data:") ? b64 : `data:image/jpeg;base64,${b64}`;
+}
+
+function getFallbackAssetForDisplay(d) {
+  if (d?.photoPreset === "MUSIC") return "./assets/house-music.jpg";
+  if (d?.photoPreset === "WONDERLAND") return "./assets/house-wonderland.jpg";
+  return "./assets/house-classic.jpg";
+}
+
+function getPhotosForDisplay(displayId) {
+  const local = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
+  const cloud = Array.isArray(state.cloudPhotosByDisplay[displayId]) ? state.cloudPhotosByDisplay[displayId] : [];
+  const byId = new Map();
+  [...cloud, ...local].forEach((p) => {
+    if (p && p.id && p.imageBase64) byId.set(p.id, p);
+  });
+  return Array.from(byId.values()).sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+}
+
+function getPrimaryPhotoSrc(d) {
+  if (!d) return "./assets/house-classic.jpg";
+  const uploaded = getPhotosForDisplay(d.id);
+  if (uploaded.length) return photoDataUrlFromBase64(uploaded[0].imageBase64);
+  if (d.photoUrl && /^https?:\/\//i.test(d.photoUrl)) return d.photoUrl;
+  return getFallbackAssetForDisplay(d);
+}
+
+async function compressImageFileToBase64(file) {
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read selected image."));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("Unsupported image format."));
+    el.src = dataUrl;
+  });
+  const maxDim = 960;
+  let w = img.naturalWidth || img.width || 800;
+  let h = img.naturalHeight || img.height || 600;
+  if (w > maxDim || h > maxDim) {
+    if (w >= h) {
+      h = Math.max(1, Math.round((h * maxDim) / w));
+      w = maxDim;
+    } else {
+      w = Math.max(1, Math.round((w * maxDim) / h));
+      h = maxDim;
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(img, 0, 0, w, h);
+
+  let rawBase64 = "";
+  for (const quality of [0.82, 0.68, 0.52, 0.38]) {
+    const out = canvas.toDataURL("image/jpeg", quality);
+    const commaIdx = out.indexOf(",");
+    rawBase64 = commaIdx >= 0 ? out.slice(commaIdx + 1) : out;
+    if (rawBase64.length <= 280000) break;
+  }
+  if (!rawBase64 || rawBase64.length < 64 || rawBase64.length > 345000) {
+    throw new Error("Photo is too large to store cleanly. Please try a smaller photo.");
+  }
+  return rawBase64;
+}
+
+function enterApp() {
+  state.enteredApp = true;
+  document.getElementById("entryPage")?.classList.add("hidden");
+  document.getElementById("app")?.classList.remove("hidden");
+  if (map) {
+    setTimeout(() => map.invalidateSize(), 60);
+  }
+}
+
+function showEntryPage() {
+  state.enteredApp = false;
+  document.getElementById("app")?.classList.add("hidden");
+  document.getElementById("entryPage")?.classList.remove("hidden");
+}
+
+const CHEER_THRESHOLDS = {
+  WARM: 5,
+  RADIANT: 15,
+  STAR: 30,
+  AREA_WARM: 25,
+  AREA_STAR: 60,
+};
+
+const liveChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("twinklemap_live_v1") : null;
+
+function effectiveCarolersOverride(d) {
+  if (!d) return null;
+  if (typeof d.carolersOverride === "boolean") return d.carolersOverride;
+  if (typeof state.carolersOverrides[d.id] === "boolean") return state.carolersOverrides[d.id];
+  return null;
+}
+
+function effectiveApproachOptions(d) {
+  const base = [...(d.approachOptions || [])];
+  const ov = effectiveCarolersOverride(d);
+  if (ov === true && !base.includes("ACCEPTING_CAROLERS")) base.push("ACCEPTING_CAROLERS");
+  if (ov === false) return base.filter((x) => x !== "ACCEPTING_CAROLERS");
+  return base;
+}
+
+function effectiveCommunityTags(d) {
+  const base = [...(d.communityTags || [])];
+  const ov = effectiveCarolersOverride(d);
+  if (ov === false) return base.filter((x) => x !== "CAROLERS_WELCOME");
+  return base;
+}
+
+function acceptsCarolers(d) {
+  const ov = effectiveCarolersOverride(d);
+  if (ov !== null) return ov;
+  return effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS") || effectiveCommunityTags(d).includes("CAROLERS_WELCOME");
+}
+
+function effectiveCheers(d) {
+  if (!d) return 0;
+  const isCloudDoc = !d.showcaseSeed && !String(d.id || "").startsWith("local_") && state.cloudEnabled;
+  if (isCloudDoc) {
+    return (Number(d.cheerCount) || 0) + (Number(state.pendingCloudCheers[d.id]) || 0);
+  }
+  const raw = state.cheeredMap[d.id];
+  const extra = raw === true ? 1 : (Number(raw) || 0);
+  return (Number(d.cheerCount) || 0) + extra;
+}
+
+function getCheerTier(cheers) {
+  if (cheers >= CHEER_THRESHOLDS.STAR) {
+    return { id: "STAR", label: "★ Twinkle Star", color: "#facc15", badgeCls: "badge-star", isStar: true };
+  }
+  if (cheers >= CHEER_THRESHOLDS.RADIANT) {
+    return { id: "RADIANT", label: "Crowd Favorite", color: "#f59e0b", badgeCls: "badge-radiant", isStar: false };
+  }
+  if (cheers >= CHEER_THRESHOLDS.WARM) {
+    return { id: "WARM", label: "Warm Glow", color: "#f97316", badgeCls: "badge-warm", isStar: false };
+  }
+  return { id: "BASE", label: "New Spark", color: "#22c55e", badgeCls: "badge-muted", isStar: false };
+}
+
+function cheerProgressLabel(cheers) {
+  const tier = getCheerTier(cheers);
+  if (tier.isStar) return `★ Twinkle Star (${cheers} cheers)`;
+  if (tier.id === "RADIANT") return `Crowd Favorite • ${CHEER_THRESHOLDS.STAR - cheers} to ★ Star`;
+  if (tier.id === "WARM") return `Warm Glow • ${CHEER_THRESHOLDS.RADIANT - cheers} to Favorite`;
+  return `${CHEER_THRESHOLDS.WARM - cheers} more cheers to Warm Glow`;
+}
+
+function computeAreaCheerZones(list, radiusMiles = 3.8) {
+  const active = list.filter((d) => d.activeTonight !== false);
+  if (active.length < 2) return [];
+  const remaining = active.slice().sort((a, b) => effectiveCheers(b) - effectiveCheers(a));
+  const zones = [];
+  while (remaining.length) {
+    const seed = remaining.shift();
+    const members = [seed];
+    for (let i = remaining.length - 1; i >= 0; i--) {
+      if (haversineMiles(seed.latitude, seed.longitude, remaining[i].latitude, remaining[i].longitude) <= radiusMiles) {
+        members.push(remaining.splice(i, 1)[0]);
+      }
+    }
+    if (members.length >= 2) {
+      const totalCheers = members.reduce((sum, m) => sum + effectiveCheers(m), 0);
+      if (totalCheers >= CHEER_THRESHOLDS.AREA_WARM) {
+        const lat = members.reduce((s, m) => s + m.latitude, 0) / members.length;
+        const lng = members.reduce((s, m) => s + m.longitude, 0) / members.length;
+        const maxDist = Math.max(...members.map((m) => haversineMiles(lat, lng, m.latitude, m.longitude)), 0.5);
+        const radiusMeters = Math.min(5200, Math.max(900, (maxDist + 0.45) * 1609.34));
+        const primaryLabel = (seed.neighborhood || "Holiday Area").split("/")[0].trim() || "Holiday Area";
+        zones.push({
+          name: `${primaryLabel} Area`,
+          lat,
+          lng,
+          displayCount: members.length,
+          totalCheers,
+          isStarArea: totalCheers >= CHEER_THRESHOLDS.AREA_STAR,
+          radiusMeters,
+        });
+      }
+    }
+  }
+  return zones.sort((a, b) => b.totalCheers - a.totalCheers);
+}
 
 let map = null;
 let baseTileLayer = null;
@@ -148,6 +365,27 @@ let routeLayer = null;
 let cruiseLayer = null;
 let userLocMarker = null;
 let toastTimer = null;
+let livePulseTimer = null;
+let unsubscribePublicStream = null;
+
+function pulseDisplays(ids) {
+  if (!ids || !ids.length) return;
+  ids.forEach((id) => state.livePulseIds.add(id));
+  clearTimeout(livePulseTimer);
+  livePulseTimer = setTimeout(() => {
+    state.livePulseIds.clear();
+    renderMapOverlays();
+  }, 4500);
+}
+
+function broadcastLocalSync(reason) {
+  if (!liveChannel) return;
+  try {
+    liveChannel.postMessage({ reason, at: Date.now() });
+  } catch {
+    // Ignore channel errors
+  }
+}
 
 function viewerUid() {
   return state.user?.uid || state.localUserId;
@@ -204,7 +442,7 @@ function filteredDisplays() {
     if (state.dayFilter === "EVE" && !d.openChristmasEve) return false;
     if (state.dayFilter === "DAY" && !d.openChristmasDay) return false;
     if (state.selectedTags.size > 0) {
-      const tags = new Set(d.communityTags || []);
+      const tags = new Set(effectiveCommunityTags(d));
       for (const reqTag of state.selectedTags) {
         if (!tags.has(reqTag)) return false;
       }
@@ -332,25 +570,87 @@ function renderMapOverlays() {
   }
 
   const uid = viewerUid();
-  filteredDisplays().forEach((d) => {
+  const visibleList = filteredDisplays();
+  const areaZones = computeAreaCheerZones(visibleList);
+
+  // Render Glowing Neighborhood / Area Star Zones
+  areaZones.forEach((zone) => {
+    L.circle([zone.lat, zone.lng], {
+      radius: zone.radiusMeters,
+      color: zone.isStarArea ? "#facc15" : "#f97316",
+      weight: zone.isStarArea ? 2.5 : 1.5,
+      opacity: zone.isStarArea ? 0.75 : 0.45,
+      fillColor: zone.isStarArea ? "#facc15" : "#f97316",
+      fillOpacity: zone.isStarArea ? 0.14 : 0.08,
+      interactive: false,
+    }).addTo(markersLayer);
+
+    if (zone.isStarArea) {
+      const areaIcon = L.divIcon({
+        className: "",
+        html: `<div class="twinkle-area-star" title="${escapeHtml(zone.name)}">
+          <svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="12,2 15.1,8.3 22,9.3 17,14.1 18.2,21 12,17.7 5.8,21 7,14.1 2,9.3 8.9,8.3" fill="#facc15" stroke="#92400e" stroke-width="1.6"/>
+          </svg>
+          <span class="area-star-pill">&#9733; ${escapeHtml(zone.name)} (${zone.totalCheers})</span>
+        </div>`,
+        iconSize: [120, 48],
+        iconAnchor: [60, 20],
+      });
+      const areaMarker = L.marker([zone.lat, zone.lng], { icon: areaIcon, zIndexOffset: 250 }).addTo(markersLayer);
+      areaMarker.on("click", () => {
+        map?.setView([zone.lat, zone.lng], Math.max(map.getZoom(), 12), { animate: true });
+        showToast(`★ Star Neighborhood: ${zone.name} (${zone.totalCheers} cheers across ${zone.displayCount} spots!)`);
+      });
+    }
+  });
+
+  visibleList.forEach((d) => {
     const stopNum = stopIdxMap.get(d.id);
-    const carolerBell = isLocationPublic(d, uid) && effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS");
+    const carolerBell = isLocationPublic(d, uid) && (effectiveCarolersOverride(d) ?? effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS"));
+    const cheers = effectiveCheers(d);
+    const tier = getCheerTier(cheers);
+    const isPulsing = state.livePulseIds.has(d.id);
+
     let bg = "#dc2626";
-    if (stopNum) bg = "#f59e0b";
+    if (d.activeTonight === false) bg = "#6b7280";
+    else if (stopNum) bg = "#f6c453";
+    else if (tier.id === "STAR") bg = "#facc15";
+    else if (tier.id === "RADIANT") bg = "#f59e0b";
+    else if (tier.id === "WARM") bg = "#f97316";
     else if (d.listingCategory === "DRIVE_BY_CHEER") bg = "#0284c7";
     else if (d.listingCategory === "BIG_DISPLAY") bg = "#16a34a";
     else if (d.listingCategory === "TICKETED_ATTRACTION") bg = "#7c3aed";
     else if (d.listingCategory === "SANTA_ACTIVITY") bg = "#db2777";
 
-    const label = stopNum ? String(stopNum) : carolerBell ? "&#128276;" : (d.listingCategory === "DRIVE_BY_CHEER" ? "C" : "&#10022;");
-    const icon = L.divIcon({
-      className: "",
-      html: `<div class="twinkle-pin" style="background:${bg};width:${stopNum ? 30 : 24}px;height:${stopNum ? 30 : 24}px;">${label}</div>`,
-      iconSize: [stopNum ? 30 : 24, stopNum ? 30 : 24],
-      iconAnchor: [stopNum ? 15 : 12, stopNum ? 15 : 12],
-    });
+    let icon;
+    if (d.activeTonight !== false && tier.isStar) {
+      const starSz = stopNum ? 36 : 32;
+      const innerText = stopNum ? String(stopNum) : carolerBell ? "&#128276;" : "";
+      icon = L.divIcon({
+        className: "",
+        html: `<div class="twinkle-star-pin ${isPulsing ? "live-pulse" : ""}" style="width:${starSz}px;height:${starSz}px;">
+          <svg width="${starSz}" height="${starSz}" viewBox="0 0 24 24" aria-hidden="true">
+            <polygon points="12,1.8 15.2,8.3 22.4,9.3 17.2,14.4 18.4,21.5 12,18.1 5.6,21.5 6.8,14.4 1.6,9.3 8.8,8.3" fill="${bg}" stroke="#ffffff" stroke-width="1.6"/>
+          </svg>
+          ${innerText ? `<span class="twinkle-star-label">${innerText}</span>` : ""}
+        </div>`,
+        iconSize: [starSz, starSz],
+        iconAnchor: [starSz / 2, starSz / 2],
+      });
+    } else {
+      const label = stopNum ? String(stopNum) : carolerBell ? "&#128276;" : (d.listingCategory === "DRIVE_BY_CHEER" ? "C" : "&#10022;");
+      const sz = stopNum ? 30 : 24;
+      const textCol = stopNum ? "#1e1400" : "#ffffff";
+      icon = L.divIcon({
+        className: "",
+        html: `<div class="twinkle-pin ${isPulsing ? "live-pulse" : ""}" style="background:${bg};color:${textCol};width:${sz}px;height:${sz}px;">${label}</div>`,
+        iconSize: [sz, sz],
+        iconAnchor: [sz / 2, sz / 2],
+      });
+    }
 
-    const marker = L.marker([d.latitude, d.longitude], { icon }).addTo(markersLayer);
+    const marker = L.marker([d.latitude, d.longitude], { icon, zIndexOffset: tier.isStar ? 180 : 0 }).addTo(markersLayer);
     marker.on("click", () => {
       if (state.multiSelectMode) {
         toggleStopInRoute(d.id);
@@ -469,14 +769,19 @@ function renderDisplaysList() {
       const inRoute = state.selectedStopIds.includes(d.id);
       const isFav = state.favorites.has(d.id);
       const eveDay = `${d.openChristmasEve ? "&#127769;" : ""}${d.openChristmasDay ? "&#127876;" : ""}`;
-      const cheers = (d.cheerCount || 0) + (state.cheeredMap[d.id] ? 1 : 0);
+      const cheers = effectiveCheers(d);
+      const tier = getCheerTier(cheers);
+      const cardPhoto = getPrimaryPhotoSrc(d);
+      const fallbackPhoto = getFallbackAssetForDisplay(d);
 
       return `
         <article class="display-card" data-id="${escapeHtml(d.id)}">
+          <img class="card-photo" loading="lazy" src="${escapeHtml(cardPhoto)}" data-fallback="${escapeHtml(fallbackPhoto)}" alt="${escapeHtml(d.title)}" />
           <div class="card-header">
             <div>
               <div class="badges-row">
                 <span class="badge ${cat.cls}">${escapeHtml(cat.text)}</span>
+                ${tier.id !== "BASE" ? `<span class="badge ${tier.badgeCls}">${escapeHtml(tier.label)}</span>` : ""}
                 ${eveDay ? `<span class="badge badge-muted">${eveDay}</span>` : ""}
                 ${d.radioFrequency ? `<span class="badge badge-gold">${escapeHtml(d.radioFrequency)}</span>` : ""}
               </div>
@@ -492,13 +797,23 @@ function renderDisplaysList() {
             <button class="btn-sm btn-secondary" data-action="fav" data-id="${escapeHtml(d.id)}">
               ${isFav ? "Saved" : "Save"}
             </button>
-            <button class="btn-sm btn-secondary" data-action="cheer" data-id="${escapeHtml(d.id)}">
-              Cheer (${cheers})
+            <button class="btn-sm btn-secondary" data-action="cheer" data-id="${escapeHtml(d.id)}" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">
+              ${tier.isStar ? `&#9733; ${cheers}` : `Cheer (${cheers})`}
             </button>
           </div>
         </article>`;
     })
     .join("");
+
+  container.querySelectorAll(".card-photo").forEach((img) => {
+    img.addEventListener("error", () => {
+      const fb = img.dataset.fallback;
+      if (fb && !img.dataset.fallbackApplied) {
+        img.dataset.fallbackApplied = "1";
+        img.src = fb;
+      }
+    });
+  });
 
   container.querySelectorAll(".display-card").forEach((card) => {
     card.addEventListener("click", (e) => {
@@ -683,10 +998,108 @@ function renderSavedTab() {
 }
 
 // Modals
+function ensureModalPhotoSubscription(displayId) {
+  if (state.subscribedPhotoDisplayId === displayId) return;
+  if (state.photoUnsubscribe) {
+    state.photoUnsubscribe();
+    state.photoUnsubscribe = null;
+  }
+  state.subscribedPhotoDisplayId = displayId;
+  if (state.cloudEnabled && state.user && state.firebaseApi?.subscribePhotos) {
+    state.photoUnsubscribe = state.firebaseApi.subscribePhotos(displayId, (photos) => {
+      state.cloudPhotosByDisplay[displayId] = photos;
+      if (state.activeDetailId === displayId && !document.getElementById("detailModal").classList.contains("hidden")) {
+        openDetailModal(displayId);
+      } else {
+        renderDisplaysList();
+      }
+    });
+  }
+}
+
+async function uploadPhotoForDisplay(displayId, rawBase64, caption = "") {
+  const uid = viewerUid();
+  const displayName = (state.user?.displayName || "Twinkle Explorer").trim().slice(0, 60) || "Twinkle Explorer";
+  const cleanCaption = String(caption || "").trim().slice(0, 120);
+
+  if (state.cloudEnabled && state.user && state.firebaseApi?.uploadPhoto && !String(displayId).startsWith("local_")) {
+    try {
+      await state.firebaseApi.uploadPhoto(displayId, displayName, cleanCaption, rawBase64);
+      pulseDisplays([displayId]);
+      showToast("Real display photo uploaded & shared!");
+      return;
+    } catch (err) {
+      console.warn("Cloud photo upload fallback:", err);
+    }
+  }
+
+  const entry = {
+    id: "photo_" + Math.random().toString(36).slice(2, 11),
+    displayId,
+    uploaderId: uid,
+    uploaderName: displayName,
+    caption: cleanCaption,
+    imageBase64: rawBase64,
+    createdAtMs: Date.now(),
+  };
+  const existing = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
+  state.localPhotosByDisplay[displayId] = [entry, ...existing].slice(0, 12);
+  writeJson(STORAGE_KEYS.photos, state.localPhotosByDisplay);
+  broadcastLocalSync("photo_added");
+  pulseDisplays([displayId]);
+  showToast("Real display photo added!");
+}
+
+async function removePhotoFromDisplay(displayId, photoId) {
+  if (state.cloudEnabled && state.user && state.firebaseApi?.deletePhoto) {
+    try {
+      await state.firebaseApi.deletePhoto(displayId, photoId);
+    } catch {
+      // Also clear local mirror below
+    }
+  }
+  const existing = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
+  state.localPhotosByDisplay[displayId] = existing.filter((p) => p.id !== photoId);
+  writeJson(STORAGE_KEYS.photos, state.localPhotosByDisplay);
+  if (Array.isArray(state.cloudPhotosByDisplay[displayId])) {
+    state.cloudPhotosByDisplay[displayId] = state.cloudPhotosByDisplay[displayId].filter((p) => p.id !== photoId);
+  }
+  broadcastLocalSync("photo_deleted");
+  renderDisplaysList();
+  if (state.activeDetailId === displayId) openDetailModal(displayId);
+  showToast("Photo removed.");
+}
+
+function openPhotoLightbox(display, photo) {
+  state.activeLightboxPhoto = { display, photo };
+  const img = document.getElementById("lightboxImg");
+  img.src = photoDataUrlFromBase64(photo.imageBase64);
+  img.alt = photo.caption || display.title;
+  const capEl = document.getElementById("lightboxCaption");
+  if (photo.caption) {
+    capEl.textContent = photo.caption;
+    capEl.classList.remove("hidden");
+  } else {
+    capEl.classList.add("hidden");
+  }
+  document.getElementById("lightboxMeta").textContent = `Shared by ${photo.uploaderName || "Community"}`;
+  const uid = viewerUid();
+  const canDelete = photo.uploaderId === uid || display.ownerId === uid;
+  const delBtn = document.getElementById("lightboxDeleteBtn");
+  delBtn.classList.toggle("hidden", !canDelete);
+  document.getElementById("photoLightboxModal").classList.remove("hidden");
+}
+
+function closePhotoLightbox() {
+  state.activeLightboxPhoto = null;
+  document.getElementById("photoLightboxModal").classList.add("hidden");
+}
+
 function openDetailModal(id) {
   const d = allDisplays().find((x) => x.id === id);
   if (!d) return;
   state.activeDetailId = id;
+  ensureModalPhotoSubscription(id);
   const uid = viewerUid();
   const isPublic = isLocationPublic(d, uid);
   const cat = categoryBadge(d.listingCategory);
@@ -696,19 +1109,40 @@ function openDetailModal(id) {
   document.getElementById("detailTitle").textContent = d.title;
 
   const imgEl = document.getElementById("detailHeroImg");
-  if (d.photoPreset === "MUSIC") imgEl.src = "./assets/house-music.jpg";
-  else if (d.photoPreset === "WONDERLAND") imgEl.src = "./assets/house-wonderland.jpg";
-  else imgEl.src = "./assets/house-classic.jpg";
+  const fallbackSrc = getFallbackAssetForDisplay(d);
+  imgEl.onerror = () => {
+    if (imgEl.dataset.fallbackApplied !== "1") {
+      imgEl.dataset.fallbackApplied = "1";
+      imgEl.src = fallbackSrc;
+    }
+  };
+  imgEl.dataset.fallbackApplied = "0";
+  imgEl.src = getPrimaryPhotoSrc(d);
+  imgEl.alt = `${d.title} holiday display photo`;
 
   const communityUnlocked = Boolean(!state.cloudEnabled || state.user || d.showcaseSeed);
   const approaches = effectiveApproachOptions(d).map((a) => APPROACH_LABELS[a] || a);
-  const tags = (d.communityTags || []).map((t) => TAG_LABELS[t] || t);
-  const hasFreePantry = (d.communityTags || []).includes("PANTRY_STOCKED") || (d.communityTags || []).includes("LITTLE_FREE_LIBRARY");
+  const rawTags = effectiveCommunityTags(d);
+  const tags = rawTags.map((t) => TAG_LABELS[t] || t);
+  const hasFreePantry = rawTags.includes("PANTRY_STOCKED") || rawTags.includes("LITTLE_FREE_LIBRARY");
+  const ownerFlag = isHomeOwner(d, uid);
+  const onSiteFlag = isWithinExactLocation(state.currentLocation, d.latitude, d.longitude);
+  const canToggleCarol = ownerFlag || onSiteFlag;
+  const carolingNow = acceptsCarolers(d);
+  const photos = getPhotosForDisplay(d.id);
 
   const inRoute = state.selectedStopIds.includes(d.id);
+  const cheers = effectiveCheers(d);
+  const tier = getCheerTier(cheers);
+  const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(d.latitude + "," + d.longitude)}`;
 
   document.getElementById("detailBody").innerHTML = `
     ${d.listingCategory === "DRIVE_BY_CHEER" ? `<p class="info-callout"><strong>Drive-By Cheer Spot:</strong> Pinned by an admiring passerby for curbside street viewing. Please stay in your vehicle or on public sidewalks and respect private property.</p>` : ""}
+    <div class="badges-row">
+      <span class="badge ${tier.badgeCls}">${escapeHtml(cheerProgressLabel(cheers))}</span>
+      ${d.photoUrl && !photos.length ? `<span class="badge badge-muted">Landmark Photo</span>` : ""}
+      ${photos.length ? `<span class="badge badge-green">${photos.length} Community Photo${photos.length === 1 ? "" : "s"}</span>` : ""}
+    </div>
     <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.viewingHours || "5:30 PM – 10:00 PM")}</p>
     <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host (location opt-in unchecked)"}</p>
     <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Approach status hidden by host"}</p>
@@ -716,6 +1150,56 @@ function openDetailModal(id) {
     <p>${escapeHtml(d.description)}</p>
     ${d.parkingTip ? `<p class="muted"><strong>Parking &amp; Tips:</strong> ${escapeHtml(d.parkingTip)}</p>` : ""}
     ${d.hostNote ? `<div class="card subtle-card"><strong>Note:</strong> ${escapeHtml(d.hostNote)}</div>` : ""}
+
+    <div class="photo-gallery-section">
+      <div class="photo-gallery-header">
+        <div>
+          <strong>Real Location Photos</strong>
+          <div class="muted">No photos of children. Outdoor light displays only.</div>
+        </div>
+        <label class="btn-sm btn-secondary photo-upload-label" for="modalPhotoUploadInput">
+          + Add Real Photo
+          <input type="file" id="modalPhotoUploadInput" accept="image/*" class="hidden" />
+        </label>
+      </div>
+      ${
+        photos.length
+          ? `<div class="photo-gallery-strip">${photos
+              .map(
+                (p, idx) => `
+              <button type="button" class="photo-thumb-btn" data-photo-idx="${idx}" aria-label="View uploaded photo ${idx + 1}">
+                <img src="${escapeHtml(photoDataUrlFromBase64(p.imageBase64))}" alt="${escapeHtml(p.caption || d.title)}" />
+              </button>`
+              )
+              .join("")}</div>`
+          : `<p class="muted">${
+              d.photoUrl
+                ? "Showing verified public landmark photo above. Visitors and hosts can also upload night-time photos here!"
+                : "No real photos uploaded for this home yet. Be the first to snap the lights!"
+            }</p>`
+      }
+    </div>
+
+    <div class="caroler-toggle-card">
+      <div class="caroler-toggle-row">
+        <div>
+          <strong>&#128276; Accepting Carolers</strong>
+          <div class="muted">${carolingNow ? "Groups with an adult, please." : "Not currently flagged for caroling"}</div>
+        </div>
+        <label class="toggle-row ${canToggleCarol ? "" : "disabled"}">
+          <input type="checkbox" id="modalCarolersToggle" ${carolingNow ? "checked" : ""} ${canToggleCarol ? "" : "disabled"} />
+          <span>${carolingNow ? "On" : "Off"}</span>
+        </label>
+      </div>
+      <small class="muted">${
+        ownerFlag
+          ? "You're the homeowner — toggle accepting carolers anytime."
+          : onSiteFlag
+            ? "Verified via live GPS at this location — you can toggle accepting carolers."
+            : "Locked: only the homeowner or someone verified via live GPS at the exact location (within 75m) can toggle this."
+      }</small>
+      ${!canToggleCarol ? `<button type="button" class="btn-sm btn-secondary" id="modalVerifyCarolerGpsBtn">Verify GPS at Location</button>` : ""}
+    </div>
     ${
       communityUnlocked || hasFreePantry
         ? (tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : "")
@@ -723,13 +1207,61 @@ function openDetailModal(id) {
     }
     <p class="terms-note">Hosts are responsible for following local laws and rules for any food or goods they share or sell.</p>
     <div class="btn-group">
+      <button class="btn-secondary" id="modalCheerBtn" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">${tier.isStar ? `&#9733; Cheer (${cheers})` : `Cheer (${cheers})`}</button>
       <button class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "Add to Evening Route"}</button>
       ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.latitude + "," + d.longitude)}">Directions</a>` : ""}
+      ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${streetViewUrl}">Street View</a>` : ""}
       <button class="btn-secondary" id="modalSupportBtn">Support the Map</button>
       <button class="btn-danger-outline" id="modalReportBtn">Report</button>
       <button class="btn-danger-outline" id="modalBlockBtn">Block</button>
+      <button class="btn-close-red" id="modalBottomCloseBtn">Close</button>
     </div>`;
 
+  document.getElementById("modalPhotoUploadInput")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    try {
+      const b64 = await compressImageFileToBase64(file);
+      const caption = window.prompt("Optional caption for this light display photo (max 120 chars):", "") ?? "";
+      await uploadPhotoForDisplay(d.id, b64, caption);
+      renderDisplaysList();
+      openDetailModal(d.id);
+    } catch (err) {
+      showToast(err?.message || "Could not process selected photo.");
+    } finally {
+      ev.target.value = "";
+    }
+  });
+  document.querySelectorAll("[data-photo-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const idx = Number(btn.dataset.photoIdx);
+      const p = photos[idx];
+      if (p) openPhotoLightbox(d, p);
+    });
+  });
+  document.getElementById("modalCarolersToggle")?.addEventListener("change", (ev) => {
+    toggleAcceptingCarolers(d.id, ev.target.checked);
+  });
+  document.getElementById("modalVerifyCarolerGpsBtn")?.addEventListener("click", () => {
+    if (!navigator.geolocation) return showToast("GPS geolocation is unavailable in this browser.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        state.currentLocation = pt;
+        renderMapOverlays();
+        const dist = distanceMeters(pt.lat, pt.lng, d.latitude, d.longitude);
+        if (dist <= EXACT_LOCATION_RADIUS_METERS) {
+          showToast("Verified at exact location — Accepting Carolers toggle unlocked!");
+        } else {
+          showToast(`You are ~${Math.round(dist)}m away. Move within 75m of ${d.title} to toggle carolers.`);
+        }
+        openDetailModal(d.id);
+      },
+      () => showToast("Allow browser location permission to verify you're at the exact location."),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+  document.getElementById("modalCheerBtn").addEventListener("click", () => toggleCheer(d.id));
   document.getElementById("modalToggleRouteBtn").addEventListener("click", () => {
     toggleStopInRoute(d.id);
     openDetailModal(d.id);
@@ -746,12 +1278,18 @@ function openDetailModal(id) {
     renderAll();
     showToast(`Blocked "${d.title}". Unblock anytime in My Lights.`);
   });
+  document.getElementById("modalBottomCloseBtn").addEventListener("click", closeDetailModal);
 
   document.getElementById("detailModal").classList.remove("hidden");
 }
 
 function closeDetailModal() {
   state.activeDetailId = null;
+  if (state.photoUnsubscribe) {
+    state.photoUnsubscribe();
+    state.photoUnsubscribe = null;
+  }
+  state.subscribedPhotoDisplayId = null;
   document.getElementById("detailModal").classList.add("hidden");
 }
 
@@ -795,10 +1333,92 @@ function toggleFavorite(id) {
   renderAll();
 }
 
-function toggleCheer(id) {
-  state.cheeredMap[id] = !state.cheeredMap[id];
+async function toggleCheer(id) {
+  const disp = allDisplays().find((x) => x.id === id);
+  if (!disp) return;
+  const prevCheers = effectiveCheers(disp);
+  const nextCheers = prevCheers + 1;
+  const justStarred = !getCheerTier(prevCheers).isStar && getCheerTier(nextCheers).isStar;
+  pulseDisplays([id]);
+
+  const isCloudDoc = !disp.showcaseSeed && !String(id).startsWith("local_") && state.cloudEnabled && state.user && state.firebaseApi;
+  if (isCloudDoc) {
+    state.pendingCloudCheers[id] = (state.pendingCloudCheers[id] || 0) + 1;
+    renderAll();
+    if (justStarred) showToast(`★ ${disp.title} reached ${CHEER_THRESHOLDS.STAR} cheers & turned into a Star!`);
+    else showToast(`Sent holiday cheer to ${disp.title}!`);
+    try {
+      await state.firebaseApi.cheerDisplay(id);
+    } catch {
+      state.pendingCloudCheers[id] = Math.max(0, (state.pendingCloudCheers[id] || 1) - 1);
+      renderAll();
+      showToast("Could not sync cheer right now.");
+    }
+    return;
+  }
+
+  const raw = state.cheeredMap[id];
+  const current = raw === true ? 1 : (Number(raw) || 0);
+  state.cheeredMap[id] = current + 1;
   writeJson(STORAGE_KEYS.cheers, state.cheeredMap);
-  renderDisplaysList();
+  broadcastLocalSync("cheer");
+  renderAll();
+  if (justStarred) {
+    showToast(`★ ${disp.title} reached ${CHEER_THRESHOLDS.STAR} cheers & turned into a Star!`);
+  } else {
+    showToast(`Sent holiday cheer to ${disp.title}!`);
+  }
+}
+
+async function toggleAcceptingCarolers(id, accepting) {
+  const disp = allDisplays().find((x) => x.id === id);
+  if (!disp) return;
+  const uid = viewerUid();
+  if (!canToggleCarolers(disp, uid, state.currentLocation)) {
+    showToast("Only the homeowner or someone verified via live GPS at the exact location (within 75m) can toggle carolers.");
+    openDetailModal(id);
+    return;
+  }
+  pulseDisplays([id]);
+  const msg = accepting ? `Accepting carolers enabled for ${disp.title}!` : `Accepting carolers turned off for ${disp.title}.`;
+
+  const isCloudDoc = !disp.showcaseSeed && !String(id).startsWith("local_") && state.cloudEnabled && state.user && state.firebaseApi;
+  if (isCloudDoc) {
+    try {
+      await state.firebaseApi.updateCarolers(disp, accepting);
+      showToast(msg);
+    } catch {
+      showToast("Could not update caroler status.");
+      openDetailModal(id);
+    }
+    return;
+  }
+
+  if (String(id).startsWith("local_")) {
+    state.userLocalDisplays = state.userLocalDisplays.map((item) => {
+      if (item.id !== id) return item;
+      const nextApproaches = new Set(item.approachOptions || []);
+      const nextTags = new Set(item.communityTags || []);
+      if (accepting) nextApproaches.add("ACCEPTING_CAROLERS");
+      else {
+        nextApproaches.delete("ACCEPTING_CAROLERS");
+        nextTags.delete("CAROLERS_WELCOME");
+      }
+      return {
+        ...item,
+        carolersOverride: accepting,
+        approachOptions: Array.from(nextApproaches),
+        communityTags: Array.from(nextTags),
+      };
+    });
+    writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
+  } else {
+    state.carolersOverrides[id] = accepting;
+    writeJson(STORAGE_KEYS.carolersOverrides, state.carolersOverrides);
+  }
+  broadcastLocalSync("carolers");
+  renderAll();
+  showToast(msg);
 }
 
 async function reportDisplay(d) {
@@ -950,6 +1570,34 @@ async function dropCruisePin() {
 }
 
 // Form & Publishing
+function canIncludeCarolersInForm() {
+  const cat = document.getElementById("formCategory").value;
+  if (cat !== "DRIVE_BY_CHEER") return true;
+  if (!state.formLatLng) return false;
+  return isWithinExactLocation(state.currentLocation, state.formLatLng.lat, state.formLatLng.lng);
+}
+
+function updateCarolerFormLockState() {
+  const unlocked = canIncludeCarolersInForm();
+  const appCb = document.getElementById("acceptingCarolersCb");
+  const appLabel = document.getElementById("acceptingCarolersLabel");
+  const tagCb = document.getElementById("carolersWelcomeCb");
+  const tagLabel = document.getElementById("carolersWelcomeLabel");
+  if (appCb) {
+    appCb.disabled = !unlocked;
+    if (!unlocked) appCb.checked = false;
+  }
+  appLabel?.classList.toggle("disabled", !unlocked);
+  if (tagCb) {
+    tagCb.disabled = !unlocked;
+    if (!unlocked) tagCb.checked = false;
+  }
+  tagLabel?.classList.toggle("disabled", !unlocked);
+  document.getElementById("carolerFormLockHint")?.classList.toggle("hidden", unlocked);
+  document.getElementById("verifyCarolerGpsFormBtn")?.classList.toggle("hidden", unlocked);
+  document.getElementById("carolerTagLockHint")?.classList.toggle("hidden", unlocked);
+}
+
 function setFormRole(role) {
   const isCheer = role === "DRIVE_BY_CHEER";
   document.getElementById("roleHostBtn").classList.toggle("active", !isCheer);
@@ -959,6 +1607,7 @@ function setFormRole(role) {
   document.getElementById("privacyHelperText").textContent = isCheer
     ? "Check to publish street coordinates for public curbside viewing. Address stays hidden otherwise."
     : "Unchecked: address and approach status stay hidden to other visitors until you opt in.";
+  updateCarolerFormLockState();
 }
 
 async function saveDisplayModel(model) {
@@ -977,7 +1626,9 @@ async function saveDisplayModel(model) {
   if (idx >= 0) state.userLocalDisplays[idx] = full;
   else state.userLocalDisplays.push(full);
   writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
-  showToast("Saved to TwinkleMap!");
+  pulseDisplays([id]);
+  broadcastLocalSync("display_saved");
+  showToast("Saved & live on TwinkleMap!");
   return id;
 }
 
@@ -991,6 +1642,7 @@ async function deleteDisplay(id) {
   }
   state.userLocalDisplays = state.userLocalDisplays.filter((d) => d.id !== id);
   writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
+  broadcastLocalSync("display_deleted");
   renderAll();
   showToast("Listing deleted.");
 }
@@ -1017,14 +1669,26 @@ function startEditingDisplay(id) {
   document.getElementById("formOpenDay").checked = Boolean(d.openChristmasDay);
   document.getElementById("formShowPublicly").checked = Boolean(d.showLocationPublicly);
   document.getElementById("formFeaturedSlot").checked = Boolean(d.featuredRequested);
+  const effApp = effectiveApproachOptions(d);
+  const effTag = effectiveCommunityTags(d);
   document.querySelectorAll(".approach-cb").forEach((cb) => {
-    cb.checked = (d.approachOptions || []).includes(cb.value);
+    cb.checked = effApp.includes(cb.value);
   });
   document.querySelectorAll(".tag-cb").forEach((cb) => {
-    cb.checked = (d.communityTags || []).includes(cb.value);
+    cb.checked = effTag.includes(cb.value);
   });
+  updateCarolerFormLockState();
   document.getElementById("formCoordStatus").textContent = `Pinned at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
   switchTab("add");
+}
+
+function clearFormPhoto() {
+  state.pendingFormPhotoBase64 = null;
+  const input = document.getElementById("formPhotoInput");
+  if (input) input.value = "";
+  const preview = document.getElementById("formPhotoPreview");
+  if (preview) preview.src = "";
+  document.getElementById("formPhotoPreviewWrap")?.classList.add("hidden");
 }
 
 function resetForm() {
@@ -1033,6 +1697,7 @@ function resetForm() {
   document.getElementById("formHeading").textContent = "Add a Light Display or Drive-By Cheer";
   document.getElementById("cancelEditBtn").classList.add("hidden");
   document.getElementById("displayForm").reset();
+  clearFormPhoto();
   document.getElementById("noteCharCounter").textContent = "0/140";
   document.getElementById("formCoordStatus").textContent = "Enter address and click Locate, or tap My GPS.";
   setFormRole("NEIGHBORHOOD_HOME");
@@ -1054,14 +1719,72 @@ function renderAll() {
   renderDisplaysList();
   renderFloatingBars();
   renderMapOverlays();
+  if (state.activeDetailId && !document.getElementById("detailModal").classList.contains("hidden")) {
+    const exists = allDisplays().some((d) => d.id === state.activeDetailId);
+    if (exists) openDetailModal(state.activeDetailId);
+  }
   if (document.getElementById("viewRoute").classList.contains("active")) renderRoutePlanner();
   if (document.getElementById("viewSaved").classList.contains("active")) renderSavedTab();
+}
+
+function attachPublicSnapshotStream(db, fsMod) {
+  if (unsubscribePublicStream) {
+    unsubscribePublicStream();
+    unsubscribePublicStream = null;
+  }
+  const q = fsMod.query(fsMod.collection(db, "displays"), fsMod.where("visibility", "==", "PUBLIC"));
+  let initialized = false;
+  let prevById = new Map();
+
+  unsubscribePublicStream = fsMod.onSnapshot(
+    q,
+    (snap) => {
+      const docs = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+      const changedIds = [];
+      let addedTitle = null;
+      let starredTitle = null;
+
+      docs.forEach((docItem) => {
+        if (state.pendingCloudCheers[docItem.id]) {
+          delete state.pendingCloudCheers[docItem.id];
+        }
+        if (initialized) {
+          const prev = prevById.get(docItem.id);
+          if (!prev) {
+            changedIds.push(docItem.id);
+            if (!addedTitle) addedTitle = docItem.title;
+          } else {
+            const wasStar = getCheerTier(Number(prev.cheerCount) || 0).isStar;
+            const nowStar = getCheerTier(Number(docItem.cheerCount) || 0).isStar;
+            if ((Number(docItem.cheerCount) || 0) > (Number(prev.cheerCount) || 0) || prev.carolersOverride !== docItem.carolersOverride) {
+              changedIds.push(docItem.id);
+              if (!wasStar && nowStar && !starredTitle) starredTitle = docItem.title;
+            }
+          }
+        }
+      });
+
+      state.cloudDisplays = docs;
+      prevById = new Map(docs.map((x) => [x.id, x]));
+      if (initialized && changedIds.length) {
+        pulseDisplays(changedIds);
+        if (addedTitle) showToast(`Live update: "${addedTitle}" added to the map!`);
+        else if (starredTitle) showToast(`★ "${starredTitle}" just turned into a Twinkle Star!`);
+      }
+      initialized = true;
+      document.getElementById("modeStatusBadge").innerHTML = `<span class="live-dot"></span>Live Cloud Sync`;
+      renderAll();
+    },
+    (err) => {
+      console.warn("Firestore live stream paused:", err?.code || err?.message);
+    }
+  );
 }
 
 // Optional Firebase Web SDK loader (no cost unless config provided)
 async function initOptionalFirebase() {
   if (!FIREBASE_WEB_CONFIG || !FIREBASE_WEB_CONFIG.apiKey) {
-    document.getElementById("modeStatusBadge").textContent = "Local Browser Mode";
+    document.getElementById("modeStatusBadge").innerHTML = `<span class="live-dot"></span>Live Tab Sync`;
     document.getElementById("authBtnLabel").textContent = "Guest Mode";
     return;
   }
@@ -1075,7 +1798,7 @@ async function initOptionalFirebase() {
     const db = fsMod.getFirestore(fbApp, FIRESTORE_DATABASE_ID);
     state.cloudEnabled = true;
 
-    document.getElementById("modeStatusBadge").textContent = "Cloud Sync Ready";
+    document.getElementById("modeStatusBadge").innerHTML = `<span class="live-dot"></span>Cloud Sync Ready`;
     const provider = new authMod.GoogleAuthProvider();
 
     state.firebaseApi = {
@@ -1093,10 +1816,64 @@ async function initOptionalFirebase() {
           return model.id;
         }
         payload.createdAt = fsMod.serverTimestamp();
+        payload.cheerCount = 0;
         const ref = await fsMod.addDoc(col, payload);
         return ref.id;
       },
+      cheerDisplay: (id) =>
+        fsMod.updateDoc(fsMod.doc(db, "displays", id), {
+          cheerCount: fsMod.increment(1),
+          updatedAt: fsMod.serverTimestamp(),
+        }),
+      updateCarolers: (disp, accepting) => {
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw new Error("Sign in with Google first.");
+        const updates = {
+          carolersOverride: accepting,
+          updatedAt: fsMod.serverTimestamp(),
+        };
+        if (disp.ownerId === uid) {
+          const nextApp = effectiveApproachOptions(disp).filter((x) => x !== "ACCEPTING_CAROLERS");
+          if (accepting) nextApp.push("ACCEPTING_CAROLERS");
+          const nextTags = accepting
+            ? effectiveCommunityTags(disp)
+            : effectiveCommunityTags(disp).filter((x) => x !== "CAROLERS_WELCOME");
+          updates.approachOptions = nextApp;
+          updates.communityTags = nextTags;
+        }
+        return fsMod.updateDoc(fsMod.doc(db, "displays", disp.id), updates);
+      },
       deleteDisplay: (id) => fsMod.deleteDoc(fsMod.doc(db, "displays", id)),
+      subscribePhotos: (displayId, onUpdate) => {
+        const col = fsMod.collection(db, "displays", displayId, "photos");
+        const qPhotos = fsMod.query(col, fsMod.orderBy("createdAt", "desc"));
+        return fsMod.onSnapshot(
+          qPhotos,
+          (snap) => {
+            const list = snap.docs.map((docSnap) => {
+              const data = docSnap.data();
+              const ms = data.createdAt?.toMillis ? data.createdAt.toMillis() : 0;
+              return { id: docSnap.id, ...data, createdAtMs: ms };
+            });
+            onUpdate(list);
+          },
+          () => {}
+        );
+      },
+      uploadPhoto: async (displayId, uploaderName, caption, imageBase64) => {
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw new Error("Sign in with Google first.");
+        return fsMod.addDoc(fsMod.collection(db, "displays", displayId, "photos"), {
+          displayId,
+          uploaderId: uid,
+          uploaderName,
+          caption,
+          imageBase64,
+          createdAt: fsMod.serverTimestamp(),
+        });
+      },
+      deletePhoto: (displayId, photoId) =>
+        fsMod.deleteDoc(fsMod.doc(db, "displays", displayId, "photos", photoId)),
       addReport: (displayId, reason) =>
         fsMod.addDoc(fsMod.collection(db, "reports"), {
           displayId,
@@ -1110,11 +1887,11 @@ async function initOptionalFirebase() {
       state.user = user || null;
       document.getElementById("authBtnLabel").textContent = user ? (user.displayName?.split(" ")[0] || "Account") : "Google Sign-In";
       if (user) {
-        const q = fsMod.query(fsMod.collection(db, "displays"), fsMod.where("visibility", "==", "PUBLIC"));
-        fsMod.onSnapshot(q, (snap) => {
-          state.cloudDisplays = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-          renderAll();
-        });
+        attachPublicSnapshotStream(db, fsMod);
+        enterApp();
+      } else if (unsubscribePublicStream) {
+        unsubscribePublicStream();
+        unsubscribePublicStream = null;
       }
       renderAll();
     });
@@ -1125,6 +1902,34 @@ async function initOptionalFirebase() {
 
 // Event Bindings & Boot
 function wireEvents() {
+  document.getElementById("entryEnterBtn")?.addEventListener("click", () => {
+    enterApp();
+  });
+
+  document.getElementById("entrySignInBtn")?.addEventListener("click", async () => {
+    const noticeEl = document.getElementById("entryAuthNotice");
+    if (!state.cloudEnabled || !state.firebaseApi) {
+      if (noticeEl) {
+        noticeEl.textContent = "Google Sign-In activates once your Firebase Web config is added. Tap \"Enter Map (Use as Guest)\" above to explore, cheer, and pin lights right away!";
+        noticeEl.classList.remove("hidden");
+      }
+      return;
+    }
+    try {
+      await state.firebaseApi.signIn();
+      enterApp();
+    } catch (err) {
+      if (noticeEl) {
+        noticeEl.textContent = err?.message || "Google Sign-In was cancelled.";
+        noticeEl.classList.remove("hidden");
+      }
+    }
+  });
+
+  document.getElementById("brandHomeBtn")?.addEventListener("click", () => {
+    showEntryPage();
+  });
+
   document.querySelectorAll(".nav-btn").forEach((btn) =>
     btn.addEventListener("click", () => switchTab(btn.dataset.tab))
   );
@@ -1157,13 +1962,26 @@ function wireEvents() {
 
   document.getElementById("authBtn").addEventListener("click", async () => {
     if (!state.cloudEnabled || !state.firebaseApi) {
-      showToast("You're exploring as a guest — the full map works, and spots you add save on this device.");
+      showToast("Running in free Local Browser Mode (add firebase-config.js to sync Google Sign-In & Firestore).");
       return;
     }
     if (state.user) await state.firebaseApi.signOut();
     else await state.firebaseApi.signIn();
   });
 
+  // Optional first-visit install banner
+  const installBannerEl = document.getElementById("installBanner");
+  if (installBannerEl && !localStorage.getItem(STORAGE_KEYS.installDismissed)) {
+    installBannerEl.classList.remove("hidden");
+  }
+  document.getElementById("bannerDismissBtn")?.addEventListener("click", () => {
+    localStorage.setItem(STORAGE_KEYS.installDismissed, "1");
+    installBannerEl?.classList.add("hidden");
+  });
+  document.getElementById("bannerCopyLinkBtn")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText(window.location.href);
+    showToast("App link copied!");
+  });
 
   // Mobile map/list toggle
   const exploreLayout = document.querySelector(".explore-layout");
@@ -1246,6 +2064,7 @@ function wireEvents() {
   // Form listeners
   document.getElementById("roleHostBtn").addEventListener("click", () => setFormRole("NEIGHBORHOOD_HOME"));
   document.getElementById("roleCheerBtn").addEventListener("click", () => setFormRole("DRIVE_BY_CHEER"));
+  document.getElementById("formCategory").addEventListener("change", updateCarolerFormLockState);
   document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
   document.getElementById("formHostNote").addEventListener("input", (e) => {
     document.getElementById("noteCharCounter").textContent = `${e.target.value.length}/140`;
@@ -1257,13 +2076,16 @@ function wireEvents() {
     if (!hit) return showToast("Address not found — try adding city/state.");
     state.formLatLng = { lat: hit.lat, lng: hit.lng };
     document.getElementById("formCoordStatus").textContent = `Located: ${hit.lat.toFixed(4)}, ${hit.lng.toFixed(4)}`;
+    updateCarolerFormLockState();
   });
   document.getElementById("useMyGpsFormBtn").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("GPS unavailable.");
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      state.currentLocation = pt;
       state.formLatLng = pt;
       document.getElementById("formCoordStatus").textContent = `GPS pinned: ${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)}`;
+      updateCarolerFormLockState();
       const rev = await reverseGeocodeOsm(pt.lat, pt.lng);
       if (rev) {
         if (!document.getElementById("formAddress").value.trim()) document.getElementById("formAddress").value = rev.formatted;
@@ -1271,6 +2093,41 @@ function wireEvents() {
       }
     });
   });
+  document.getElementById("verifyCarolerGpsFormBtn")?.addEventListener("click", () => {
+    if (!navigator.geolocation) return showToast("GPS unavailable.");
+    if (!state.formLatLng) return showToast("Pin or locate the street address first.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        state.currentLocation = pt;
+        updateCarolerFormLockState();
+        const dist = distanceMeters(pt.lat, pt.lng, state.formLatLng.lat, state.formLatLng.lng);
+        if (dist <= EXACT_LOCATION_RADIUS_METERS) {
+          showToast("Verified at exact location — Accepting Carolers unlocked!");
+        } else {
+          showToast(`You are ~${Math.round(dist)}m away; must be within 75m of the pinned spot.`);
+        }
+      },
+      () => showToast("Allow browser location permission to verify exact location."),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+
+  document.getElementById("formPhotoInput")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files?.[0];
+    if (!file) return;
+    try {
+      const b64 = await compressImageFileToBase64(file);
+      state.pendingFormPhotoBase64 = b64;
+      const preview = document.getElementById("formPhotoPreview");
+      if (preview) preview.src = photoDataUrlFromBase64(b64);
+      document.getElementById("formPhotoPreviewWrap")?.classList.remove("hidden");
+    } catch (err) {
+      clearFormPhoto();
+      showToast(err?.message || "Could not process selected photo.");
+    }
+  });
+  document.getElementById("formRemovePhotoBtn")?.addEventListener("click", clearFormPhoto);
 
   document.getElementById("displayForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -1280,8 +2137,16 @@ function wireEvents() {
       if (!hit) return showToast("Please click Locate or My GPS so we can place the pin.");
       state.formLatLng = { lat: hit.lat, lng: hit.lng };
     }
-    const approaches = Array.from(document.querySelectorAll(".approach-cb:checked")).map((c) => c.value);
-    const tags = Array.from(document.querySelectorAll(".tag-cb:checked")).map((c) => c.value);
+    const allowCarolers = canIncludeCarolersInForm();
+    const approaches = Array.from(document.querySelectorAll(".approach-cb:checked"))
+      .map((c) => c.value)
+      .filter((v) => allowCarolers || v !== "ACCEPTING_CAROLERS");
+    const tags = Array.from(document.querySelectorAll(".tag-cb:checked"))
+      .map((c) => c.value)
+      .filter((v) => allowCarolers || v !== "CAROLERS_WELCOME");
+    const explicitCarolers = allowCarolers
+      ? approaches.includes("ACCEPTING_CAROLERS") || tags.includes("CAROLERS_WELCOME")
+      : false;
     const model = {
       id: state.editingDisplayId,
       ownerId: viewerUid(),
@@ -1303,14 +2168,19 @@ function wireEvents() {
       communityTags: tags,
       showLocationPublicly: document.getElementById("formShowPublicly").checked,
       featuredRequested: document.getElementById("formFeaturedSlot").checked,
+      carolersOverride: explicitCarolers,
       admissionType: "FREE",
       activeTonight: true,
       kidFriendly: true,
       walkThrough: approaches.includes("PARK_AND_WALK"),
       photoPreset: document.getElementById("formStyle").value === "MUSIC_SYNC" ? "MUSIC" : "CLASSIC",
-      cheerCount: 1,
+      cheerCount: state.editingDisplayId ? (allDisplays().find((x) => x.id === state.editingDisplayId)?.cheerCount ?? 0) : 0,
     };
+    const pendingPhoto = state.pendingFormPhotoBase64;
     const savedId = await saveDisplayModel(model);
+    if (pendingPhoto && savedId) {
+      await uploadPhotoForDisplay(savedId, pendingPhoto, model.title);
+    }
     resetForm();
     renderAll();
     switchTab("explore");
@@ -1322,6 +2192,16 @@ function wireEvents() {
   document.getElementById("closeDetailModalBtn").addEventListener("click", closeDetailModal);
   document.getElementById("detailModal").addEventListener("click", (e) => {
     if (e.target.id === "detailModal") closeDetailModal();
+  });
+  document.getElementById("closeLightboxBtn")?.addEventListener("click", closePhotoLightbox);
+  document.getElementById("photoLightboxModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "photoLightboxModal") closePhotoLightbox();
+  });
+  document.getElementById("lightboxDeleteBtn")?.addEventListener("click", async () => {
+    const active = state.activeLightboxPhoto;
+    if (!active) return;
+    closePhotoLightbox();
+    await removePhotoFromDisplay(active.display.id, active.photo.id);
   });
 
   document.getElementById("closeCruisePinModalBtn").addEventListener("click", closeCruisePinModal);
@@ -1407,6 +2287,29 @@ function wireEvents() {
     showToast("Support the Map button ready (structure only — no payments active).");
   });
 
+  const handleExternalLocalSync = () => {
+    state.userLocalDisplays = readJson(STORAGE_KEYS.userDisplays, []);
+    state.cheeredMap = readJson(STORAGE_KEYS.cheers, {});
+    state.carolersOverrides = readJson(STORAGE_KEYS.carolersOverrides, {});
+    state.cruisePins = readJson(STORAGE_KEYS.cruisePins, []);
+    state.localPhotosByDisplay = readJson(STORAGE_KEYS.photos, {});
+    renderAll();
+  };
+  if (liveChannel) {
+    liveChannel.onmessage = () => handleExternalLocalSync();
+  }
+  window.addEventListener("storage", (ev) => {
+    if (
+      ev.key === STORAGE_KEYS.userDisplays ||
+      ev.key === STORAGE_KEYS.cheers ||
+      ev.key === STORAGE_KEYS.carolersOverrides ||
+      ev.key === STORAGE_KEYS.cruisePins ||
+      ev.key === STORAGE_KEYS.photos
+    ) {
+      handleExternalLocalSync();
+    }
+  });
+
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
@@ -1415,138 +2318,9 @@ function wireEvents() {
 initMap();
 wireEvents();
 renderAll();
+const deepLinkId = new URLSearchParams(window.location.search).get("display")?.trim();
+if (deepLinkId) {
+  enterApp();
+  openDetailModal(deepLinkId);
+}
 initOptionalFirebase();
-/* First-visit welcome overlay + "How TwinkleMap works" panel.
-   The install banner is gone; this overlay is the first impression now.
-   Dismissal is remembered in localStorage so it only appears once. */
-const WELCOME_DISMISSED_KEY = "twinklemap-welcome-dismissed-v1";
-
-function welcomeContentHTML(headingId) {
-  return `
-    <h2 id="${headingId}">✨ Welcome to TwinkleMap</h2>
-    <p class="welcome-sub">Real Christmas lights, mapped by real neighbors.</p>
-    <ul class="welcome-bullets">
-      <li><span class="bullet-emoji" aria-hidden="true">🎄</span><span>Find displays near you and build your route</span></li>
-      <li><span class="bullet-emoji" aria-hidden="true">🔔</span><span>A bell means that house welcomes carolers</span></li>
-      <li><span class="bullet-emoji" aria-hidden="true">🏠</span><span>Add your own house — and show it off with a photo</span></li>
-    </ul>
-    <p class="welcome-note">Free, nothing to download — look around all you want. Adding your house just asks for an email, so we can credit you for it.</p>`;
-}
-
-function welcomeDismissed() {
-  try {
-    return localStorage.getItem(WELCOME_DISMISSED_KEY) === "1";
-  } catch (err) {
-    return false;
-  }
-}
-
-function rememberWelcomeDismissed() {
-  try {
-    localStorage.setItem(WELCOME_DISMISSED_KEY, "1");
-  } catch (err) {
-    /* Private browsing: the overlay just shows again next visit. */
-  }
-}
-
-function dismissWelcomeOverlay() {
-  rememberWelcomeDismissed();
-  document.getElementById("welcomeOverlay")?.classList.add("hidden");
-}
-
-function openHowPanel() {
-  document.getElementById("howPanel")?.classList.remove("hidden");
-  document.getElementById("howPanelClose")?.focus();
-}
-
-function closeHowPanel() {
-  document.getElementById("howPanel")?.classList.add("hidden");
-}
-
-function initWelcomeExperience() {
-  const actions = document.querySelector(".topbar-actions");
-  if (actions && !document.getElementById("infoBtn")) {
-    actions.insertAdjacentHTML(
-      "beforeend",
-      `<button id="infoBtn" class="info-btn" type="button" aria-label="How TwinkleMap works" title="How TwinkleMap works"><span class="info-sparkle" aria-hidden="true">✦</span><span aria-hidden="true">i</span><span class="info-badge" aria-hidden="true">!</span></button>`
-    );
-    document.getElementById("infoBtn").addEventListener("click", openHowPanel);
-  }
-
-  if (!document.getElementById("welcomeOverlay")) {
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      `<div id="welcomeOverlay" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
-        <div class="welcome-card">
-          <button class="welcome-close" type="button" aria-label="Close welcome message">×</button>
-          ${welcomeContentHTML("welcomeTitle")}
-          <button class="welcome-cta" type="button">Show me the lights →</button>
-          <button class="welcome-more" type="button">How TwinkleMap works</button>
-        </div>
-      </div>`
-    );
-    const overlay = document.getElementById("welcomeOverlay");
-    overlay.querySelector(".welcome-cta").addEventListener("click", dismissWelcomeOverlay);
-    overlay.querySelector(".welcome-close").addEventListener("click", dismissWelcomeOverlay);
-    overlay.querySelector(".welcome-more").addEventListener("click", openHowPanel);
-    overlay.addEventListener("click", (event) => {
-      if (event.target === overlay) dismissWelcomeOverlay();
-    });
-  }
-
-  if (!document.getElementById("howPanel")) {
-    document.body.insertAdjacentHTML(
-      "beforeend",
-      `<div id="howPanel" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
-        <div class="welcome-card">
-          <button class="welcome-close" type="button" aria-label="Close How TwinkleMap works">×</button>
-          <h2 id="howTitle">How TwinkleMap works</h2>
-          ${welcomeContentHTML("howWelcomeTitle")}
-          <div class="welcome-section">
-            <h3>🔔 The bell means carolers welcome</h3>
-            <p>A bell on a display means that house welcomes carolers. Stop, sing a song, and say hello — they put the bell there because they want you to.</p>
-            <h3>🎃 Halloween on Christmas</h3>
-            <p>TwinkleMap works a bit like Halloween: hosts can welcome carolers and drive-by visitors, just like a Halloween stop — but for Christmas. Some houses invite you to park and walk up; others are best enjoyed from the car with the windows down. Check the tags on each display to see how its hosts like to be visited.</p>
-          </div>
-          <button class="welcome-cta" type="button" id="howPanelAddHouse">+ Add your house</button>
-          <p class="welcome-tip"><strong>Quiet tip:</strong> you can add TwinkleMap to your home screen so it opens like an app. On iPhone (Safari), tap Share → Add to Home Screen. On Android (Chrome), tap the menu (⋮) → Add to Home Screen.</p>
-          <button class="welcome-more" type="button" id="howPanelClose">Got it — back to the lights</button>
-        </div>
-      </div>`
-    );
-    const panel = document.getElementById("howPanel");
-    panel.querySelector(".welcome-close").addEventListener("click", closeHowPanel);
-    panel.querySelector("#howPanelClose").addEventListener("click", closeHowPanel);
-    panel.querySelector("#howPanelAddHouse").addEventListener("click", () => {
-      closeHowPanel();
-      switchTab("add");
-    });
-    panel.addEventListener("click", (event) => {
-      if (event.target === panel) closeHowPanel();
-    });
-  }
-
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    if (!document.getElementById("howPanel")?.classList.contains("hidden")) {
-      closeHowPanel();
-    } else if (!document.getElementById("welcomeOverlay")?.classList.contains("hidden")) {
-      dismissWelcomeOverlay();
-    }
-  });
-
-  if (!welcomeDismissed()) {
-    document.getElementById("welcomeOverlay")?.classList.remove("hidden");
-    document.querySelector("#welcomeOverlay .welcome-cta")?.focus();
-  }
-}
-
-initWelcomeExperience();
-/* Focus fix: opening the panel focuses its close (×) button at the top,
-   so the panel opens at the top instead of scrolling to the bottom button.
-   (Function declarations are hoisted, so this later declaration is the
-   one the info button's listener calls.) */
-function openHowPanel() {
-  document.getElementById("howPanel")?.classList.remove("hidden");
-  document.querySelector("#howPanel .welcome-close")?.focus();
-}

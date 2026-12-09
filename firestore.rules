@@ -50,6 +50,7 @@ service cloud.firestore {
              (!('communityTags' in data) || (data.communityTags is list && data.communityTags.size() <= 8 && (data.communityTags.size() == 0 || data.communityTags[0] is string))) &&
              (!('hostNote' in data) || (data.hostNote is string && data.hostNote.size() <= 140)) &&
              (!('featuredRequested' in data) || data.featuredRequested is bool) &&
+             (!('carolersOverride' in data) || data.carolersOverride is bool) &&
              data.viewingHours is string && data.viewingHours.size() >= 3 && data.viewingHours.size() <= 50 &&
              data.startHour24 is int && data.startHour24 >= 0 && data.startHour24 <= 23 &&
              data.endHour24 is int && data.endHour24 >= 1 && data.endHour24 <= 24 &&
@@ -136,7 +137,7 @@ service cloud.firestore {
                          'admissionType', 'ticketPriceLabel', 'bookingUrl', 'radioFrequency',
                          'whatToExpect', 'parkingTip',
                          'showLocationPublicly', 'approachOptions', 'openChristmasEve',
-                         'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested',
+                         'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested', 'carolersOverride',
                          'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
                          'activeTonight', 'photoPreset', 'cheerCount', 'createdAt', 'updatedAt'
                        ]) &&
@@ -158,8 +159,8 @@ service cloud.firestore {
                              'whatToExpect', 'parkingTip',
                              'showLocationPublicly', 'approachOptions', 'openChristmasEve',
                              'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested',
-                             'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
-                             'activeTonight', 'photoPreset', 'updatedAt'
+                             'carolersOverride', 'viewingHours', 'startHour24', 'endHour24',
+                             'kidFriendly', 'walkThrough', 'activeTonight', 'photoPreset', 'updatedAt'
                            ])
                          ) ||
                          // Action 2: Community family cheer increment (+1)
@@ -167,6 +168,12 @@ service cloud.firestore {
                            existing().visibility == 'PUBLIC' &&
                            incoming().cheerCount == existing().cheerCount + 1 &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['cheerCount', 'updatedAt'])
+                         ) ||
+                         // Action 3: On-site visitor at the exact location toggling accepting carolers
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           incoming().carolersOverride is bool &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['carolersOverride', 'updatedAt'])
                          )
                        );
 

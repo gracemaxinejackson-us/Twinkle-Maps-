@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -76,6 +77,8 @@ import com.example.model.CommunityTag
 import com.example.model.DisplayStyle
 import com.example.model.ListingCategory
 import com.example.model.PhotoPreset
+import com.example.model.distanceMetersBetweenCoords
+import com.example.model.isWithinExactLocation
 import com.example.routing.MapPoint
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -141,6 +144,7 @@ fun RegisterHomeScreen(
   val locationHelper = remember(context) { LocationGeocoderHelper(context) }
 
   val draft by viewModel.homeDraft.collectAsStateWithLifecycle()
+  val currentLocation by viewModel.currentLocation.collectAsStateWithLifecycle()
   val isSaving by viewModel.isSavingHome.collectAsStateWithLifecycle()
   val isPolishingDesc by viewModel.isPolishingDescription.collectAsStateWithLifecycle()
   val nightMapStyle by viewModel.nightMapStyle.collectAsStateWithLifecycle()
@@ -148,8 +152,18 @@ fun RegisterHomeScreen(
   var isGeocoding by remember { mutableStateOf(false) }
   var geocodeStatus by remember { mutableStateOf<String?>(null) }
   var cameraCommand by remember { mutableStateOf<MapCameraCommand?>(null) }
+  var pendingGpsVerifyOnly by remember { mutableStateOf(false) }
 
   val pinPoint = MapPoint(draft.latitude, draft.longitude)
+  val isAtExactPin =
+    isWithinExactLocation(
+      userLat = currentLocation?.latitude,
+      userLng = currentLocation?.longitude,
+      targetLat = draft.latitude,
+      targetLng = draft.longitude,
+    )
+  val canToggleCarolersInForm =
+    draft.category != ListingCategory.DRIVE_BY_CHEER || isAtExactPin
 
   val photoPickerLauncher =
     rememberLauncherForActivityResult(contract = ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -165,22 +179,32 @@ fun RegisterHomeScreen(
       val granted =
         grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
           grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+      val verifyOnly = pendingGpsVerifyOnly
+      pendingGpsVerifyOnly = false
       if (granted) {
         scope.launch {
           isGeocoding = true
           val loc = locationHelper.getCurrentLocation()
           if (loc != null) {
-            val rev = locationHelper.reverseGeocode(loc)
-            viewModel.updateHomeDraft {
-              it.copy(
-                latitude = loc.latitude,
-                longitude = loc.longitude,
-                addressLabel = rev?.formattedAddress ?: it.addressLabel,
-                neighborhood = rev?.neighborhood ?: it.neighborhood,
-              )
+            viewModel.updateCurrentLocation(loc)
+            if (verifyOnly) {
+              val dist = distanceMetersBetweenCoords(loc.latitude, loc.longitude, draft.latitude, draft.longitude)
+              geocodeStatus =
+                if (dist <= 75.0) "Verified at this exact location — carolers toggle unlocked!"
+                else "You are ~${dist.toInt()}m away; must be within 75m of the pinned spot."
+            } else {
+              val rev = locationHelper.reverseGeocode(loc)
+              viewModel.updateHomeDraft {
+                it.copy(
+                  latitude = loc.latitude,
+                  longitude = loc.longitude,
+                  addressLabel = rev?.formattedAddress ?: it.addressLabel,
+                  neighborhood = rev?.neighborhood ?: it.neighborhood,
+                )
+              }
+              cameraCommand = MapCameraCommand(loc, 15.8, System.nanoTime())
+              geocodeStatus = "Pinned your current location!"
             }
-            cameraCommand = MapCameraCommand(loc, 15.8, System.nanoTime())
-            geocodeStatus = "Pinned your current location!"
           } else {
             geocodeStatus = "Couldn't get GPS fix; tap the map to place your pin."
           }
@@ -188,6 +212,36 @@ fun RegisterHomeScreen(
         }
       }
     }
+
+  val verifyExactGpsForForm: () -> Unit = {
+    val hasPerm =
+      ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) ==
+        PackageManager.PERMISSION_GRANTED
+    if (hasPerm) {
+      scope.launch {
+        isGeocoding = true
+        val loc = locationHelper.getCurrentLocation()
+        if (loc != null) {
+          viewModel.updateCurrentLocation(loc)
+          val dist = distanceMetersBetweenCoords(loc.latitude, loc.longitude, draft.latitude, draft.longitude)
+          geocodeStatus =
+            if (dist <= 75.0) "Verified at this exact location — carolers toggle unlocked!"
+            else "You are ~${dist.toInt()}m away; must be within 75m of the pinned spot."
+        } else {
+          geocodeStatus = "Couldn't get GPS fix right now."
+        }
+        isGeocoding = false
+      }
+    } else {
+      pendingGpsVerifyOnly = true
+      locationPermissionLauncher.launch(
+        arrayOf(
+          Manifest.permission.ACCESS_COARSE_LOCATION,
+          Manifest.permission.ACCESS_FINE_LOCATION,
+        )
+      )
+    }
+  }
 
   val mapPinPicker: @Composable (Modifier) -> Unit = { mapMod ->
     Column(modifier = mapMod) {
@@ -217,8 +271,25 @@ fun RegisterHomeScreen(
           onMapTap = { tapped ->
             scope.launch {
               isGeocoding = true
+              val atTapped =
+                isWithinExactLocation(
+                  userLat = currentLocation?.latitude,
+                  userLng = currentLocation?.longitude,
+                  targetLat = tapped.latitude,
+                  targetLng = tapped.longitude,
+                )
               viewModel.updateHomeDraft {
-                it.copy(latitude = tapped.latitude, longitude = tapped.longitude)
+                val strip = it.category == ListingCategory.DRIVE_BY_CHEER && !atTapped
+                it.copy(
+                  latitude = tapped.latitude,
+                  longitude = tapped.longitude,
+                  approachOptions =
+                    if (strip) it.approachOptions - ApproachOption.ACCEPTING_CAROLERS
+                    else it.approachOptions,
+                  communityTags =
+                    if (strip) it.communityTags - CommunityTag.CAROLERS_WELCOME
+                    else it.communityTags,
+                )
               }
               val rev = locationHelper.reverseGeocode(tapped)
               if (rev != null) {
@@ -257,6 +328,7 @@ fun RegisterHomeScreen(
                 isGeocoding = true
                 val loc = locationHelper.getCurrentLocation()
                 if (loc != null) {
+                  viewModel.updateCurrentLocation(loc)
                   val rev = locationHelper.reverseGeocode(loc)
                   viewModel.updateHomeDraft {
                     it.copy(
@@ -272,6 +344,7 @@ fun RegisterHomeScreen(
                 isGeocoding = false
               }
             } else {
+              pendingGpsVerifyOnly = false
               locationPermissionLauncher.launch(
                 arrayOf(
                   Manifest.permission.ACCESS_COARSE_LOCATION,
@@ -357,12 +430,18 @@ fun RegisterHomeScreen(
           selected = draft.category == ListingCategory.DRIVE_BY_CHEER,
           onClick = {
             viewModel.updateHomeDraft {
+              val nextApproaches =
+                if (isAtExactPin) setOf(ApproachOption.VIEW_FROM_CAR)
+                else setOf(ApproachOption.VIEW_FROM_CAR)
+              val nextTags =
+                (if (isAtExactPin) it.communityTags else it.communityTags - CommunityTag.CAROLERS_WELCOME) +
+                  CommunityTag.EXTRA_WELCOME_DRIVE_BY
               it.copy(
                 category = ListingCategory.DRIVE_BY_CHEER,
                 admissionType = AdmissionType.FREE,
                 walkThrough = false,
-                approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
-                communityTags = it.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY,
+                approachOptions = nextApproaches,
+                communityTags = nextTags,
               )
             }
           },
@@ -409,9 +488,12 @@ fun RegisterHomeScreen(
                 if (cat == ListingCategory.DRIVE_BY_CHEER) setOf(ApproachOption.VIEW_FROM_CAR)
                 else draft.approachOptions
               val autoTags =
-                if (cat == ListingCategory.DRIVE_BY_CHEER)
-                  draft.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY
-                else draft.communityTags
+                if (cat == ListingCategory.DRIVE_BY_CHEER) {
+                  (if (isAtExactPin) draft.communityTags else draft.communityTags - CommunityTag.CAROLERS_WELCOME) +
+                    CommunityTag.EXTRA_WELCOME_DRIVE_BY
+                } else {
+                  draft.communityTags
+                }
               viewModel.updateHomeDraft {
                 it.copy(
                   category = cat,
@@ -740,11 +822,13 @@ fun RegisterHomeScreen(
           )
           ApproachOption.entries.forEach { option ->
             val checked = option in draft.approachOptions
+            val optionEnabled = option != ApproachOption.ACCEPTING_CAROLERS || canToggleCarolersInForm
             Row(
               modifier =
                 Modifier.fillMaxWidth()
+                  .alpha(if (optionEnabled) 1f else 0.55f)
                   .clip(RoundedCornerShape(10.dp))
-                  .clickable {
+                  .clickable(enabled = optionEnabled) {
                     viewModel.updateHomeDraft { current ->
                       val next = current.approachOptions.toMutableSet()
                       if (option in next) next.remove(option) else next.add(option)
@@ -756,7 +840,9 @@ fun RegisterHomeScreen(
             ) {
               Checkbox(
                 checked = checked,
+                enabled = optionEnabled,
                 onCheckedChange = { isChecked ->
+                  if (!optionEnabled) return@Checkbox
                   viewModel.updateHomeDraft { current ->
                     val next = current.approachOptions.toMutableSet()
                     if (isChecked) next.add(option) else next.remove(option)
@@ -786,6 +872,24 @@ fun RegisterHomeScreen(
                   )
                 }
               }
+            }
+          }
+          if (!canToggleCarolersInForm) {
+            Text(
+              text =
+                "Accepting carolers can only be toggled by the homeowner or someone verified via live GPS at the exact location (within 75m).",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            OutlinedButton(
+              onClick = verifyExactGpsForForm,
+              enabled = !isGeocoding,
+              shape = RoundedCornerShape(12.dp),
+              modifier = Modifier.fillMaxWidth().height(44.dp).testTag("verify_caroler_gps_btn"),
+            ) {
+              Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
+              Spacer(modifier = Modifier.width(6.dp))
+              Text("Verify My GPS Here")
             }
           }
           if (ApproachOption.ACCEPTING_CAROLERS in draft.approachOptions) {
@@ -843,11 +947,13 @@ fun RegisterHomeScreen(
           )
           CommunityTag.entries.forEach { tag ->
             val checked = tag in draft.communityTags
+            val tagEnabled = tag != CommunityTag.CAROLERS_WELCOME || canToggleCarolersInForm
             Row(
               modifier =
                 Modifier.fillMaxWidth()
+                  .alpha(if (tagEnabled) 1f else 0.55f)
                   .clip(RoundedCornerShape(10.dp))
-                  .clickable {
+                  .clickable(enabled = tagEnabled) {
                     viewModel.updateHomeDraft { current ->
                       val next = current.communityTags.toMutableSet()
                       if (tag in next) next.remove(tag) else next.add(tag)
@@ -859,7 +965,9 @@ fun RegisterHomeScreen(
             ) {
               Checkbox(
                 checked = checked,
+                enabled = tagEnabled,
                 onCheckedChange = { isChecked ->
+                  if (!tagEnabled) return@Checkbox
                   viewModel.updateHomeDraft { current ->
                     val next = current.communityTags.toMutableSet()
                     if (isChecked) next.add(tag) else next.remove(tag)
@@ -870,6 +978,14 @@ fun RegisterHomeScreen(
               Spacer(modifier = Modifier.width(6.dp))
               Text(text = tag.label, style = MaterialTheme.typography.bodyMedium)
             }
+          }
+          if (!canToggleCarolersInForm) {
+            Text(
+              text =
+                "Carolers Welcome is locked for Drive-By Cheers unless verified via live GPS at the exact spot.",
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
           Spacer(modifier = Modifier.height(4.dp))
           Text(

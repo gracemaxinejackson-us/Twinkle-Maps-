@@ -33,16 +33,72 @@
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
-  <div id="app" class="app-shell">
+  <!-- ENTRY / WELCOME PAGE (matches mobile launch screen) -->
+  <section id="entryPage" class="entry-page" aria-label="Welcome to TwinkleMap">
+    <div class="entry-container">
+      <div class="entry-hero-card">
+        <img src="./assets/og-preview.jpg" alt="Neighborhood street decorated with glowing Christmas light arches and holiday displays" class="entry-hero-img" />
+        <div class="entry-hero-scrim"></div>
+        <div class="entry-hero-overlay">
+          <span class="entry-kicker">FAMILY HOLIDAY LIGHTS</span>
+          <h1 class="entry-title">TwinkleMap</h1>
+        </div>
+      </div>
+
+      <p class="entry-subtitle">
+        Discover neighborhood holiday lights, share your glowing home, and plan effortless evening driving loops.
+      </p>
+
+      <div class="entry-features">
+        <div class="entry-feature-row">
+          <div class="entry-feature-icon" aria-hidden="true">&#10024;</div>
+          <div>
+            <strong>Browse Lit Neighborhoods</strong>
+            <p class="muted">Filter by synchronized FM music shows, walk-through yards, Drive-By Cheers, and cheer stars.</p>
+          </div>
+        </div>
+        <div class="entry-feature-row">
+          <div class="entry-feature-icon" aria-hidden="true">&#128663;</div>
+          <div>
+            <strong>Sequential Route Optimizer</strong>
+            <p class="muted">Tap multiple stops on the map and calculate the shortest driving loop with turn-by-turn export.</p>
+          </div>
+        </div>
+        <div class="entry-feature-row">
+          <div class="entry-feature-icon" aria-hidden="true">&#127968;</div>
+          <div>
+            <strong>Register Your Own Home &amp; Cruise</strong>
+            <p class="muted">Pin your house, track your drive to drop pins along the way, and manage caroling hours.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="entry-actions">
+        <button type="button" class="btn-primary entry-btn" id="entryEnterBtn">
+          Enter Map (Use as Guest)
+        </button>
+        <button type="button" class="btn-secondary entry-btn" id="entrySignInBtn">
+          Sign in with Google
+        </button>
+      </div>
+
+      <p class="entry-footnote" id="entryFootnote">
+        Guests can browse lights, cheer displays, drop cruise pins, and plan routes. Sign in with Google when cloud sync is enabled to sync across devices.
+      </p>
+      <div id="entryAuthNotice" class="info-callout hidden"></div>
+    </div>
+  </section>
+
+  <div id="app" class="app-shell hidden">
     <!-- Top Navigation Bar -->
     <header class="topbar">
-      <div class="brand">
+      <button type="button" class="brand brand-btn" id="brandHomeBtn" title="Back to Welcome Page" aria-label="Back to TwinkleMap Welcome Page">
         <img src="./assets/icon-192.png" alt="TwinkleMap icon" class="brand-icon" />
         <div>
           <h1>TwinkleMap</h1>
           <span class="brand-sub">Community Light Map &amp; Route Planner</span>
         </div>
-      </div>
+      </button>
 
       <nav class="nav-tabs" aria-label="Primary Views">
         <button class="nav-btn active" data-tab="explore" id="tabExploreBtn">Explore</button>
@@ -97,7 +153,13 @@
 
             <div class="list-status-bar">
               <span id="resultsCountLabel">Loading displays...</span>
-              <span id="modeStatusBadge" class="badge badge-muted">Local Mode</span>
+              <span id="modeStatusBadge" class="badge badge-muted"><span class="live-dot"></span>Live Tab Sync</span>
+            </div>
+            <div class="cheer-legend-bar" aria-label="Cheer tier color legend">
+              <span class="legend-item"><i class="legend-dot" style="background:#f97316"></i> Warm (5+)</span>
+              <span class="legend-item"><i class="legend-dot" style="background:#f59e0b"></i> Favorite (15+)</span>
+              <span class="legend-item"><strong style="color:#facc15">&#9733;</strong> Star Spot (30+)</span>
+              <span class="legend-item"><strong style="color:#facc15">&#9733;</strong> Area (60+)</span>
             </div>
 
             <div id="displayCardsList" class="cards-list"></div>
@@ -286,7 +348,9 @@
               <label class="field-label">Approach Options</label>
               <label class="check-row"><input type="checkbox" class="approach-cb" value="VIEW_FROM_CAR" checked /> View from the car</label>
               <label class="check-row"><input type="checkbox" class="approach-cb" value="PARK_AND_WALK" /> Park and walk the display</label>
-              <label class="check-row"><input type="checkbox" class="approach-cb" value="ACCEPTING_CAROLERS" /> Accepting carolers (bell icon on pin) &mdash; <em>"Groups with an adult, please."</em></label>
+              <label class="check-row" id="acceptingCarolersLabel"><input type="checkbox" class="approach-cb" id="acceptingCarolersCb" value="ACCEPTING_CAROLERS" /> Accepting carolers (bell icon on pin) &mdash; <em>"Groups with an adult, please."</em></label>
+              <small id="carolerFormLockHint" class="muted hidden">Accepting carolers can only be toggled by the homeowner or someone verified via live GPS at the exact location (within 75m).</small>
+              <button type="button" class="btn-sm btn-secondary hidden" id="verifyCarolerGpsFormBtn">Verify My GPS Here</button>
             </div>
 
             <!-- Day Badges -->
@@ -305,10 +369,11 @@
                 <label class="check-row"><input type="checkbox" class="tag-cb" value="EXTRA_WELCOME_DRIVE_BY" /> Extra welcome for drive-bys</label>
                 <label class="check-row"><input type="checkbox" class="tag-cb" value="PANTRY_STOCKED" /> Pantry box stocked</label>
                 <label class="check-row"><input type="checkbox" class="tag-cb" value="LITTLE_FREE_LIBRARY" /> Little free library</label>
-                <label class="check-row"><input type="checkbox" class="tag-cb" value="CAROLERS_WELCOME" /> Carolers welcome</label>
+                <label class="check-row" id="carolersWelcomeLabel"><input type="checkbox" class="tag-cb" id="carolersWelcomeCb" value="CAROLERS_WELCOME" /> Carolers welcome</label>
                 <label class="check-row"><input type="checkbox" class="tag-cb" value="LOCAL_GOODS" /> Local goods (cottage business)</label>
                 <label class="check-row"><input type="checkbox" class="tag-cb" value="HALLOWEEN_ON_CHRISTMAS" /> Halloween on Christmas</label>
               </div>
+              <small id="carolerTagLockHint" class="muted hidden">Carolers Welcome is locked for Drive-By Cheers unless verified via live GPS at the exact spot.</small>
             </div>
 
             <!-- Privacy & Terms -->
@@ -326,6 +391,16 @@
               <input type="checkbox" id="formFeaturedSlot" />
               <span>Request Featured Listing slot (structure only &mdash; no payment)</span>
             </label>
+
+            <div class="field-group">
+              <label for="formPhotoInput">Real Display Photo (optional)</label>
+              <input type="file" id="formPhotoInput" accept="image/*" />
+              <div id="formPhotoPreviewWrap" class="photo-preview-wrap hidden">
+                <img id="formPhotoPreview" class="photo-preview-img" alt="Selected holiday display photo preview" />
+                <button type="button" class="btn-sm btn-danger-outline" id="formRemovePhotoBtn">Remove Photo</button>
+              </div>
+              <small class="muted">No photos of children. Upload outdoor light displays only.</small>
+            </div>
 
             <p class="terms-note">
               Hosts are responsible for following local laws and rules for any food or goods they share or sell. No photos of children. No real-time tracking.
@@ -383,7 +458,7 @@
             <span id="detailCategoryBadge" class="badge"></span>
             <h2 id="detailTitle"></h2>
           </div>
-          <button class="btn-sm btn-secondary" id="closeDetailModalBtn" aria-label="Close">Close</button>
+          <button class="btn-sm btn-close-red" id="closeDetailModalBtn" aria-label="Close">Close</button>
         </div>
         <img id="detailHeroImg" class="detail-hero-img" alt="Holiday display illustration" />
         <div id="detailBody" class="modal-body"></div>
@@ -395,7 +470,7 @@
       <div class="modal-card">
         <div class="modal-header">
           <h2 id="cruiseModalHeading">Dropped Cruise Pin</h2>
-          <button class="btn-sm btn-secondary" id="closeCruisePinModalBtn" aria-label="Close">Close</button>
+          <button class="btn-sm btn-close-red" id="closeCruisePinModalBtn" aria-label="Close">Close</button>
         </div>
         <div class="modal-body form-stack">
           <div id="cruisePinMeta" class="card subtle-card"></div>
@@ -421,6 +496,22 @@
             <button class="btn-sm btn-secondary" id="cruisePinSaveNoteBtn">Save Note</button>
             <button class="btn-sm btn-danger-outline" id="cruisePinDeleteBtn">Remove Pin</button>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Photo Lightbox Modal -->
+    <div id="photoLightboxModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lightboxHeading">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="lightboxHeading">Location Photo</h2>
+          <button class="btn-sm btn-close-red" id="closeLightboxBtn" aria-label="Close photo">Close</button>
+        </div>
+        <img id="lightboxImg" class="lightbox-img" alt="Holiday display photo" />
+        <p id="lightboxCaption" class="hidden"></p>
+        <div class="card-header">
+          <span id="lightboxMeta" class="muted"></span>
+          <button class="btn-sm btn-danger-outline hidden" id="lightboxDeleteBtn">Remove Photo</button>
         </div>
       </div>
     </div>

@@ -151,6 +151,23 @@ test("Displays: owner create, partial update, community cheer, and cross-user de
     })
   );
 
+  // Bob CAN toggle carolersOverride on a PUBLIC display (when client verifies on-site location)
+  await assertSucceeds(
+    bobDb.collection("displays").doc("disp_1").update({
+      carolersOverride: true,
+      updatedAt: new Date(Date.now() - 250),
+    })
+  );
+
+  // Bob CANNOT modify title alongside carolersOverride
+  await assertFails(
+    bobDb.collection("displays").doc("disp_1").update({
+      carolersOverride: false,
+      title: "Hijacked via carolers",
+      updatedAt: new Date(Date.now() - 200),
+    })
+  );
+
   // Client queries: filtered visibility == PUBLIC succeeds; unfiltered list fails
   await assertSucceeds(aliceDb.collection("displays").where("visibility", "==", "PUBLIC").get());
   await assertSucceeds(aliceDb.collection("displays").where("ownerId", "==", ALICE_UID).get());

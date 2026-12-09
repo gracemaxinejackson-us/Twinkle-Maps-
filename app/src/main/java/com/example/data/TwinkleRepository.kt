@@ -2,6 +2,8 @@ package com.example.data
 
 import android.content.Context
 import com.example.R
+import com.example.model.ApproachOption
+import com.example.model.CommunityTag
 import com.example.model.DisplayPhoto
 import com.example.model.LightDisplay
 import com.example.model.SavedRoute
@@ -217,6 +219,53 @@ class TwinkleRepository(
           )
         )
         .await()
+      Result.success(Unit)
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      handleFirestoreError(e, OperationType.UPDATE, docPath)
+      Result.failure(e)
+    }
+  }
+
+  suspend fun toggleAcceptingCarolers(display: LightDisplay, accepting: Boolean): Result<Unit> {
+    val docPath = "displays/${display.id}"
+    return try {
+      val uid = requireUserId()
+      require(display.id.isNotBlank()) { "Display ID must not be blank." }
+      val updates =
+        if (display.ownerId == uid) {
+          val nextApproaches =
+            display.effectiveApproachOptions()
+              .toMutableList()
+              .apply {
+                if (accepting && ApproachOption.ACCEPTING_CAROLERS !in this) {
+                  add(ApproachOption.ACCEPTING_CAROLERS)
+                } else if (!accepting) {
+                  remove(ApproachOption.ACCEPTING_CAROLERS)
+                }
+              }
+              .map { it.wireValue }
+          val nextTags =
+            display.effectiveCommunityTags()
+              .toMutableList()
+              .apply {
+                if (!accepting) remove(CommunityTag.CAROLERS_WELCOME)
+              }
+              .map { it.wireValue }
+          mapOf(
+            "approachOptions" to nextApproaches,
+            "communityTags" to nextTags,
+            "carolersOverride" to accepting,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        } else {
+          mapOf(
+            "carolersOverride" to accepting,
+            "updatedAt" to FieldValue.serverTimestamp(),
+          )
+        }
+      db.collection("displays").document(display.id).update(updates).await()
       Result.success(Unit)
     } catch (e: CancellationException) {
       throw e

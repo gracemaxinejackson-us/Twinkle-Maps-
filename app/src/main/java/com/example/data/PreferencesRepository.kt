@@ -56,6 +56,15 @@ class PreferencesRepository(private val context: Context) {
       }.toMap()
     }
 
+  val carolersOverridesMap: Flow<Map<String, Boolean>> =
+    appContext.twinkleDataStore.data.map { prefs ->
+      prefs.asMap().entries.mapNotNull { (key, value) ->
+        if (key.name.startsWith(PREFIX_CAROLERS) && value is Boolean) {
+          key.name.removePrefix(PREFIX_CAROLERS) to value
+        } else null
+      }.toMap()
+    }
+
   suspend fun setNightMapStyle(enabled: Boolean) {
     appContext.twinkleDataStore.edit { it[KEY_NIGHT_MAP_STYLE] = enabled }
   }
@@ -106,6 +115,13 @@ class PreferencesRepository(private val context: Context) {
       }
     }
 
+  suspend fun saveLocalCarolersOverride(displayId: String, accepting: Boolean) {
+    if (displayId.isBlank()) return
+    appContext.twinkleDataStore.edit {
+      it[booleanPreferencesKey("$PREFIX_CAROLERS$displayId")] = accepting
+    }
+  }
+
   private companion object {
     val cruiseJson = Json { ignoreUnknownKeys = true }
     val KEY_NIGHT_MAP_STYLE = booleanPreferencesKey("night_map_style")
@@ -114,5 +130,6 @@ class PreferencesRepository(private val context: Context) {
     val KEY_DISMISSED_INSTALL_BANNER = booleanPreferencesKey("dismissed_install_banner")
     val KEY_CRUISE_PINS = stringPreferencesKey("cruise_pins_json")
     const val PREFIX_PHOTO = "photo_path_"
+    const val PREFIX_CAROLERS = "carolers_override_"
   }
 }

@@ -134,6 +134,10 @@
           "type": "boolean",
           "description": "Structure-only preview flag for future featured listing option (no payments)."
         },
+        "carolersOverride": {
+          "type": "boolean",
+          "description": "Explicit accepting carolers toggle set by the homeowner or verified on-site visitor."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time",

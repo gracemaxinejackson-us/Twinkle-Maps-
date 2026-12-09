@@ -6,6 +6,7 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 private val StarryNightColorScheme =
@@ -19,7 +20,7 @@ private val StarryNightColorScheme =
     secondaryContainer = FrostedCardHigh,
     onSecondaryContainer = SnowCream,
     tertiary = CranberryRed,
-    onTertiary = SnowCream,
+    onTertiary = Color.White,
     tertiaryContainer = CranberryContainer,
     onTertiaryContainer = SoftRose,
     background = MidnightNavy,
@@ -34,7 +35,7 @@ private val StarryNightColorScheme =
     surfaceContainerHigh = FrostedCardHigh,
     outline = OutlineFrost,
     error = CranberryRed,
-    onError = SnowCream,
+    onError = Color.White,
   )
 
 private val DaylightSnowColorScheme =
@@ -48,7 +49,7 @@ private val DaylightSnowColorScheme =
     secondaryContainer = ColorTokens.WarmGoldTint,
     onSecondaryContainer = CharcoalInk,
     tertiary = CranberryLight,
-    onTertiary = WarmPorcelain,
+    onTertiary = Color.White,
     background = SnowBackground,
     onBackground = CharcoalInk,
     surface = WarmPorcelain,
@@ -57,7 +58,7 @@ private val DaylightSnowColorScheme =
     onSurfaceVariant = SlateInk,
     outline = OutlineSnow,
     error = CranberryLight,
-    onError = WarmPorcelain,
+    onError = Color.White,
   )
 
 private object ColorTokens {

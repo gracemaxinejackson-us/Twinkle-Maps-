@@ -130,6 +130,46 @@ enum class CommunityTag(
   }
 }
 
+enum class CheerTier(
+  val label: String,
+  val minCheers: Long,
+  val pinHexColor: Int,
+) {
+  BASE("New Spark", 0L, 0xFF2B8A5E.toInt()),
+  WARM("Warm Glow", 5L, 0xFFF97316.toInt()),
+  RADIANT("Crowd Favorite", 15L, 0xFFF59E0B.toInt()),
+  STAR("Twinkle Star", 30L, 0xFFFACC15.toInt());
+
+  val isStar: Boolean
+    get() = this == STAR
+
+  companion object {
+    const val WARM_THRESHOLD = 5L
+    const val RADIANT_THRESHOLD = 15L
+    const val STAR_THRESHOLD = 30L
+    const val AREA_WARM_THRESHOLD = 25L
+    const val AREA_STAR_THRESHOLD = 60L
+
+    fun fromCheers(cheers: Long): CheerTier =
+      when {
+        cheers >= STAR_THRESHOLD -> STAR
+        cheers >= RADIANT_THRESHOLD -> RADIANT
+        cheers >= WARM_THRESHOLD -> WARM
+        else -> BASE
+      }
+  }
+}
+
+data class AreaCheerZone(
+  val name: String,
+  val latitude: Double,
+  val longitude: Double,
+  val displayCount: Int,
+  val totalCheers: Long,
+  val isStarArea: Boolean,
+  val radiusMeters: Double,
+)
+
 @Keep
 @IgnoreExtraProperties
 data class LightDisplay(
@@ -165,10 +205,12 @@ data class LightDisplay(
   val communityTags: List<String> = emptyList(),
   val hostNote: String? = null,
   val featuredRequested: Boolean = false,
+  val carolersOverride: Boolean? = null,
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
   @get:Exclude val showcaseSeed: Boolean = false,
   @get:Exclude val localPhotoUri: String? = null,
+  @get:Exclude val photoUrl: String? = null,
 ) {
   @get:Exclude
   val displayStyle: DisplayStyle
@@ -200,6 +242,18 @@ data class LightDisplay(
   fun visibleAddressFor(viewerId: String): String =
     if (isLocationPublicFor(viewerId)) addressLabel else "Address hidden by host"
 
+  fun isHomeOwner(viewerId: String): Boolean =
+    !showcaseSeed &&
+      viewerId.isNotBlank() &&
+      ownerId == viewerId &&
+      resolvedCategory != ListingCategory.DRIVE_BY_CHEER
+
+  fun isUserAtExactLocation(userLat: Double?, userLng: Double?): Boolean =
+    isWithinExactLocation(userLat, userLng, latitude, longitude)
+
+  fun canToggleCarolers(viewerId: String, userLat: Double?, userLng: Double?): Boolean =
+    isHomeOwner(viewerId) || isUserAtExactLocation(userLat, userLng)
+
   fun resolvedApproachOptions(): List<ApproachOption> {
     val parsed = approachOptions.mapNotNull { ApproachOption.fromWireOrNull(it) }.distinct()
     if (parsed.isNotEmpty()) return parsed
@@ -213,15 +267,51 @@ data class LightDisplay(
   fun resolvedCommunityTags(): List<CommunityTag> =
     communityTags.mapNotNull { CommunityTag.fromWireOrNull(it) }.distinct()
 
+  fun effectiveApproachOptions(): List<ApproachOption> {
+    val base = resolvedApproachOptions().toMutableList()
+    when (carolersOverride) {
+      true ->
+        if (ApproachOption.ACCEPTING_CAROLERS !in base) {
+          base.add(ApproachOption.ACCEPTING_CAROLERS)
+        }
+      false -> base.remove(ApproachOption.ACCEPTING_CAROLERS)
+      null -> Unit
+    }
+    return base
+  }
+
+  fun effectiveCommunityTags(): List<CommunityTag> {
+    val base = resolvedCommunityTags().toMutableList()
+    when (carolersOverride) {
+      false -> base.remove(CommunityTag.CAROLERS_WELCOME)
+      true, null -> Unit
+    }
+    return base
+  }
+
   fun acceptsCarolers(): Boolean =
-    ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
-      CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags()
+    carolersOverride
+      ?: (ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
+        CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags())
 
   fun showsPinBellFor(viewerId: String): Boolean =
-    isLocationPublicFor(viewerId) && ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions()
+    isLocationPublicFor(viewerId) &&
+      (carolersOverride ?: (ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions()))
+
+  @get:Exclude
+  val cheerTier: CheerTier
+    get() = CheerTier.fromCheers(cheerCount)
+
+  fun cheerProgressLabel(): String =
+    when (cheerTier) {
+      CheerTier.STAR -> "★ Twinkle Star ($cheerCount cheers)"
+      CheerTier.RADIANT -> "Crowd Favorite • ${CheerTier.STAR_THRESHOLD - cheerCount} to ★ Star"
+      CheerTier.WARM -> "Warm Glow • ${CheerTier.RADIANT_THRESHOLD - cheerCount} to Favorite"
+      CheerTier.BASE -> "${CheerTier.WARM_THRESHOLD - cheerCount} more cheers to Warm Glow"
+    }
 
   fun buildExpectationInfo(includeLocationAndApproach: Boolean = true): DisplayExpectationInfo {
-    val approaches = resolvedApproachOptions()
+    val approaches = effectiveApproachOptions()
     val viewingFormat =
       if (!includeLocationAndApproach) {
         "Approach hidden by host"
@@ -364,6 +454,7 @@ data class LightDisplay(
         "communityTags" to validTags,
         "hostNote" to noteText,
         "featuredRequested" to featuredRequested,
+        "carolersOverride" to carolersOverride,
         "cheerCount" to 0L,
         "createdAt" to FieldValue.serverTimestamp(),
         "updatedAt" to FieldValue.serverTimestamp(),
@@ -414,6 +505,7 @@ data class LightDisplay(
         "communityTags" to validTags,
         "hostNote" to noteText,
         "featuredRequested" to featuredRequested,
+        "carolersOverride" to carolersOverride,
         "updatedAt" to FieldValue.serverTimestamp(),
       )
     @Suppress("UNCHECKED_CAST")
@@ -428,3 +520,88 @@ data class DisplayExpectationInfo(
   val parkingAndCrowds: String,
   val familyTips: List<String>,
 )
+
+fun computeAreaCheerZones(
+  displays: List<LightDisplay>,
+  clusterRadiusMiles: Double = 3.8,
+): List<AreaCheerZone> {
+  if (displays.size < 2) return emptyList()
+  val remaining = displays.filter { it.activeTonight }.sortedByDescending { it.cheerCount }.toMutableList()
+  val zones = mutableListOf<AreaCheerZone>()
+
+  while (remaining.isNotEmpty()) {
+    val seed = remaining.removeAt(0)
+    val members = mutableListOf(seed)
+    val iter = remaining.iterator()
+    while (iter.hasNext()) {
+      val candidate = iter.next()
+      if (areaDistanceMiles(seed.latitude, seed.longitude, candidate.latitude, candidate.longitude) <= clusterRadiusMiles) {
+        members.add(candidate)
+        iter.remove()
+      }
+    }
+    if (members.size >= 2) {
+      val totalCheers = members.sumOf { it.cheerCount }
+      if (totalCheers >= CheerTier.AREA_WARM_THRESHOLD) {
+        val avgLat = members.map { it.latitude }.average()
+        val avgLng = members.map { it.longitude }.average()
+        val maxDistMiles =
+          members.maxOfOrNull { areaDistanceMiles(avgLat, avgLng, it.latitude, it.longitude) } ?: 0.5
+        val radiusMeters = ((maxDistMiles + 0.45) * 1609.34).coerceIn(900.0, 5200.0)
+        val primaryLabel =
+          members.first().neighborhood.substringBefore("/").trim().ifBlank { "Holiday Area" }
+        zones.add(
+          AreaCheerZone(
+            name = "$primaryLabel Area",
+            latitude = avgLat,
+            longitude = avgLng,
+            displayCount = members.size,
+            totalCheers = totalCheers,
+            isStarArea = totalCheers >= CheerTier.AREA_STAR_THRESHOLD,
+            radiusMeters = radiusMeters,
+          )
+        )
+      }
+    }
+  }
+  return zones.sortedByDescending { it.totalCheers }
+}
+
+private fun areaDistanceMiles(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+  val earthRadiusMiles = 3958.8
+  val dLat = Math.toRadians(lat2 - lat1)
+  val dLon = Math.toRadians(lon2 - lon1)
+  val a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(Math.toRadians(lat1)) *
+        Math.cos(Math.toRadians(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2)
+  return 2.0 * earthRadiusMiles * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a))
+}
+
+const val EXACT_LOCATION_RADIUS_METERS = 75.0
+
+fun distanceMetersBetweenCoords(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+  val earthRadiusMeters = 6_371_000.0
+  val dLat = Math.toRadians(lat2 - lat1)
+  val dLon = Math.toRadians(lon2 - lon1)
+  val a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(Math.toRadians(lat1)) *
+        Math.cos(Math.toRadians(lat2)) *
+        Math.sin(dLon / 2) *
+        Math.sin(dLon / 2)
+  return 2.0 * earthRadiusMeters * Math.atan2(Math.sqrt(a), Math.sqrt(1.0 - a))
+}
+
+fun isWithinExactLocation(
+  userLat: Double?,
+  userLng: Double?,
+  targetLat: Double,
+  targetLng: Double,
+  maxMeters: Double = EXACT_LOCATION_RADIUS_METERS,
+): Boolean {
+  if (userLat == null || userLng == null) return false
+  return distanceMetersBetweenCoords(userLat, userLng, targetLat, targetLng) <= maxMeters
+}
