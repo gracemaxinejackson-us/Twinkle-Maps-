@@ -38,6 +38,15 @@ const APPROACH_LABELS = {
   ACCEPTING_CAROLERS: "Accepting carolers (Groups with an adult, please.)",
 };
 
+const PUBLIC_CATEGORIES = ["BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"];
+function effectiveApproachOptions(d) {
+  const opts = [...(d.approachOptions || [])];
+  if (PUBLIC_CATEGORIES.includes(d.listingCategory) && !opts.includes("ACCEPTING_CAROLERS")) {
+    opts.push("ACCEPTING_CAROLERS");
+  }
+  return opts;
+}
+
 function getOrCreateLocalUid() {
   let uid = localStorage.getItem(STORAGE_KEYS.localUserId);
   if (!uid) {
@@ -326,7 +335,7 @@ function renderMapOverlays() {
   const uid = viewerUid();
   filteredDisplays().forEach((d) => {
     const stopNum = stopIdxMap.get(d.id);
-    const carolerBell = isLocationPublic(d, uid) && (d.approachOptions || []).includes("ACCEPTING_CAROLERS");
+    const carolerBell = isLocationPublic(d, uid) && effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS");
     let bg = "#dc2626";
     if (stopNum) bg = "#f59e0b";
     else if (d.listingCategory === "DRIVE_BY_CHEER") bg = "#0284c7";
@@ -693,7 +702,7 @@ function openDetailModal(id) {
   else imgEl.src = "./assets/house-classic.jpg";
 
   const communityUnlocked = Boolean(!state.cloudEnabled || state.user || d.showcaseSeed);
-  const approaches = (d.approachOptions || []).map((a) => APPROACH_LABELS[a] || a);
+  const approaches = effectiveApproachOptions(d).map((a) => APPROACH_LABELS[a] || a);
   const tags = (d.communityTags || []).map((t) => TAG_LABELS[t] || t);
   const hasFreePantry = (d.communityTags || []).includes("PANTRY_STOCKED") || (d.communityTags || []).includes("LITTLE_FREE_LIBRARY");
 
