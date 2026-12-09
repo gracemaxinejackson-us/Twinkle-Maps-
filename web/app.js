@@ -7,7 +7,6 @@ const STORAGE_KEYS = {
   favorites: "twinkle_web_favorites_v1",
   blocked: "twinkle_web_blocked_v1",
   cheers: "twinkle_web_cheers_v1",
-  installDismissed: "twinkle_web_install_dismissed_v1",
   nightMap: "twinkle_web_night_map_v1",
   localUserId: "twinkle_web_local_uid_v1",
 };
@@ -1165,18 +1164,6 @@ function wireEvents() {
     else await state.firebaseApi.signIn();
   });
 
-  // First-visit install banner
-  if (!localStorage.getItem(STORAGE_KEYS.installDismissed)) {
-    document.getElementById("installBanner").classList.remove("hidden");
-  }
-  document.getElementById("bannerDismissBtn").addEventListener("click", () => {
-    localStorage.setItem(STORAGE_KEYS.installDismissed, "1");
-    document.getElementById("installBanner").classList.add("hidden");
-  });
-  document.getElementById("bannerCopyLinkBtn").addEventListener("click", async () => {
-    await navigator.clipboard?.writeText(window.location.href);
-    showToast("App link copied!");
-  });
 
   // Mobile map/list toggle
   const exploreLayout = document.querySelector(".explore-layout");
@@ -1429,3 +1416,129 @@ initMap();
 wireEvents();
 renderAll();
 initOptionalFirebase();
+/* First-visit welcome overlay + "How TwinkleMap works" panel.
+   The install banner is gone; this overlay is the first impression now.
+   Dismissal is remembered in localStorage so it only appears once. */
+const WELCOME_DISMISSED_KEY = "twinklemap-welcome-dismissed-v1";
+
+function welcomeContentHTML(headingId) {
+  return `
+    <h2 id="${headingId}">✨ Welcome to TwinkleMap</h2>
+    <p class="welcome-sub">Real Christmas lights, mapped by real neighbors.</p>
+    <ul class="welcome-bullets">
+      <li><span class="bullet-emoji" aria-hidden="true">🎄</span><span>Find displays near you and build your route</span></li>
+      <li><span class="bullet-emoji" aria-hidden="true">🔔</span><span>A bell means that house welcomes carolers</span></li>
+      <li><span class="bullet-emoji" aria-hidden="true">🏠</span><span>Add your own house — and show it off with a photo</span></li>
+    </ul>
+    <p class="welcome-note">Free, nothing to download — look around all you want. Adding your house just asks for an email, so we can credit you for it.</p>`;
+}
+
+function welcomeDismissed() {
+  try {
+    return localStorage.getItem(WELCOME_DISMISSED_KEY) === "1";
+  } catch (err) {
+    return false;
+  }
+}
+
+function rememberWelcomeDismissed() {
+  try {
+    localStorage.setItem(WELCOME_DISMISSED_KEY, "1");
+  } catch (err) {
+    /* Private browsing: the overlay just shows again next visit. */
+  }
+}
+
+function dismissWelcomeOverlay() {
+  rememberWelcomeDismissed();
+  document.getElementById("welcomeOverlay")?.classList.add("hidden");
+}
+
+function openHowPanel() {
+  document.getElementById("howPanel")?.classList.remove("hidden");
+  document.getElementById("howPanelClose")?.focus();
+}
+
+function closeHowPanel() {
+  document.getElementById("howPanel")?.classList.add("hidden");
+}
+
+function initWelcomeExperience() {
+  const actions = document.querySelector(".topbar-actions");
+  if (actions && !document.getElementById("infoBtn")) {
+    actions.insertAdjacentHTML(
+      "beforeend",
+      `<button id="infoBtn" class="info-btn" type="button" aria-label="How TwinkleMap works" title="How TwinkleMap works"><span class="info-sparkle" aria-hidden="true">✦</span><span aria-hidden="true">i</span><span class="info-badge" aria-hidden="true">!</span></button>`
+    );
+    document.getElementById("infoBtn").addEventListener("click", openHowPanel);
+  }
+
+  if (!document.getElementById("welcomeOverlay")) {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="welcomeOverlay" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+        <div class="welcome-card">
+          <button class="welcome-close" type="button" aria-label="Close welcome message">×</button>
+          ${welcomeContentHTML("welcomeTitle")}
+          <button class="welcome-cta" type="button">Show me the lights →</button>
+          <button class="welcome-more" type="button">How TwinkleMap works</button>
+        </div>
+      </div>`
+    );
+    const overlay = document.getElementById("welcomeOverlay");
+    overlay.querySelector(".welcome-cta").addEventListener("click", dismissWelcomeOverlay);
+    overlay.querySelector(".welcome-close").addEventListener("click", dismissWelcomeOverlay);
+    overlay.querySelector(".welcome-more").addEventListener("click", openHowPanel);
+    overlay.addEventListener("click", (event) => {
+      if (event.target === overlay) dismissWelcomeOverlay();
+    });
+  }
+
+  if (!document.getElementById("howPanel")) {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="howPanel" class="welcome-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="howTitle">
+        <div class="welcome-card">
+          <button class="welcome-close" type="button" aria-label="Close How TwinkleMap works">×</button>
+          <h2 id="howTitle">How TwinkleMap works</h2>
+          ${welcomeContentHTML("howWelcomeTitle")}
+          <div class="welcome-section">
+            <h3>🔔 The bell means carolers welcome</h3>
+            <p>A bell on a display means that house welcomes carolers. Stop, sing a song, and say hello — they put the bell there because they want you to.</p>
+            <h3>🎃 Halloween on Christmas</h3>
+            <p>TwinkleMap works a bit like Halloween: hosts can welcome carolers and drive-by visitors, just like a Halloween stop — but for Christmas. Some houses invite you to park and walk up; others are best enjoyed from the car with the windows down. Check the tags on each display to see how its hosts like to be visited.</p>
+          </div>
+          <button class="welcome-cta" type="button" id="howPanelAddHouse">+ Add your house</button>
+          <p class="welcome-tip"><strong>Quiet tip:</strong> you can add TwinkleMap to your home screen so it opens like an app. On iPhone (Safari), tap Share → Add to Home Screen. On Android (Chrome), tap the menu (⋮) → Add to Home Screen.</p>
+          <button class="welcome-more" type="button" id="howPanelClose">Got it — back to the lights</button>
+        </div>
+      </div>`
+    );
+    const panel = document.getElementById("howPanel");
+    panel.querySelector(".welcome-close").addEventListener("click", closeHowPanel);
+    panel.querySelector("#howPanelClose").addEventListener("click", closeHowPanel);
+    panel.querySelector("#howPanelAddHouse").addEventListener("click", () => {
+      closeHowPanel();
+      switchTab("add");
+    });
+    panel.addEventListener("click", (event) => {
+      if (event.target === panel) closeHowPanel();
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!document.getElementById("howPanel")?.classList.contains("hidden")) {
+      closeHowPanel();
+    } else if (!document.getElementById("welcomeOverlay")?.classList.contains("hidden")) {
+      dismissWelcomeOverlay();
+    }
+  });
+
+  if (!welcomeDismissed()) {
+    document.getElementById("welcomeOverlay")?.classList.remove("hidden");
+    document.querySelector("#welcomeOverlay .welcome-cta")?.focus();
+  }
+}
+
+initWelcomeExperience();
