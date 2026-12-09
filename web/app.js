@@ -1158,7 +1158,7 @@ function wireEvents() {
 
   document.getElementById("authBtn").addEventListener("click", async () => {
     if (!state.cloudEnabled || !state.firebaseApi) {
-      showToast("Running in free Local Browser Mode (add firebase-config.js to sync Google Sign-In & Firestore).");
+      showToast("You're exploring as a guest — the full map works, and spots you add save on this device.");
       return;
     }
     if (state.user) await state.firebaseApi.signOut();
