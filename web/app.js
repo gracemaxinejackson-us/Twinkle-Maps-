@@ -1542,3 +1542,11 @@ function initWelcomeExperience() {
 }
 
 initWelcomeExperience();
+/* Focus fix: opening the panel focuses its close (×) button at the top,
+   so the panel opens at the top instead of scrolling to the bottom button.
+   (Function declarations are hoisted, so this later declaration is the
+   one the info button's listener calls.) */
+function openHowPanel() {
+  document.getElementById("howPanel")?.classList.remove("hidden");
+  document.querySelector("#howPanel .welcome-close")?.focus();
+}
