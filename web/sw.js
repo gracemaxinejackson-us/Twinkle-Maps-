@@ -1,4 +1,4 @@
-const CACHE_NAME = "twinklemap-shell-v6";
+const CACHE_NAME = "twinklemap-shell-v7";
 const SHELL_ASSETS = [
   "./",
   "./index.html",
@@ -11,6 +11,7 @@ const SHELL_ASSETS = [
   "./assets/icon-512.png",
   "./assets/apple-touch-icon.png",
   "./assets/og-preview.jpg",
+  "./assets/hero.webp",
   "./assets/house-classic.jpg",
   "./assets/house-music.jpg",
   "./assets/house-wonderland.jpg"

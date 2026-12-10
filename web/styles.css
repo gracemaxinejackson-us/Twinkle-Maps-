@@ -960,3 +960,6 @@ input[type="search"], input[type="text"], textarea, select {
   background: #050b12;
 }
 
+
+.support-tip-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin: 0.5rem 0; }
+.support-tip-row .btn-secondary { text-decoration: none; text-align: center; }

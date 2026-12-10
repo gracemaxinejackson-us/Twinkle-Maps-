@@ -1628,7 +1628,11 @@ async function saveDisplayModel(model) {
   writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
   pulseDisplays([id]);
   broadcastLocalSync("display_saved");
-  showToast("Saved & live on TwinkleMap!");
+  if (state.cloudEnabled && !state.user) {
+    showToast("Saved on this device. Sign in with Google to sync it to the map for everyone.");
+  } else {
+    showToast("Saved & live on TwinkleMap!");
+  }
   return id;
 }
 
@@ -2283,8 +2287,13 @@ function wireEvents() {
     switchTab("add");
   });
 
-  document.getElementById("supportMapBtn").addEventListener("click", () => {
-    showToast("Support the Map button ready (structure only — no payments active).");
+  document.getElementById("supportOnePayBtn")?.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard?.writeText("@grace-jackson-9");
+      showToast("OnePay handle copied: @grace-jackson-9 — open OnePay to send a tip. Thank you!");
+    } catch {
+      showToast("Tip with OnePay: @grace-jackson-9. Thank you!");
+    }
   });
 
   const handleExternalLocalSync = () => {
