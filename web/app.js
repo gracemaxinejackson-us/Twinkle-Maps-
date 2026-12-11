@@ -92,6 +92,16 @@ function distanceMeters(lat1, lng1, lat2, lng2) {
   return haversineMiles(lat1, lng1, lat2, lng2) * 1609.344;
 }
 
+function formatDistanceFromUser(display) {
+  const loc = state.currentLocation;
+  if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return "";
+  const miles = haversineMiles(loc.lat, loc.lng, display.latitude, display.longitude);
+  if (!Number.isFinite(miles)) return "";
+  if (miles < 0.1) return "Right here — less than 0.1 mi from you";
+  if (miles < 10) return `${miles.toFixed(1)} mi from you`;
+  return `${Math.round(miles)} mi from you`;
+}
+
 function isWithinExactLocation(userLoc, targetLat, targetLng, maxMeters = EXACT_LOCATION_RADIUS_METERS) {
   if (!userLoc || typeof userLoc.lat !== "number" || typeof userLoc.lng !== "number") return false;
   return distanceMeters(userLoc.lat, userLoc.lng, targetLat, targetLng) <= maxMeters;
@@ -1178,6 +1188,7 @@ function openDetailModal(id) {
       ${photos.length ? `<span class="badge badge-green">${photos.length} Community Photo${photos.length === 1 ? "" : "s"}</span>` : ""}
     </div>
     <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.viewingHours || "5:30 PM – 10:00 PM")}</p>
+    ${formatDistanceFromUser(d) ? `<p><strong>Distance:</strong> ${escapeHtml(formatDistanceFromUser(d))}</p>` : `<p class="muted">Tap My GPS to see how far this is from you.</p>`}
     <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host (location opt-in unchecked)"}</p>
     <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Approach status hidden by host"}</p>
     ${d.radioFrequency ? `<p><strong>FM Radio:</strong> ${escapeHtml(d.radioFrequency)}</p>` : ""}
