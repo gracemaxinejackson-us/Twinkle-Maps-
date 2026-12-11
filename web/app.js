@@ -364,6 +364,7 @@ let markersLayer = null;
 let routeLayer = null;
 let cruiseLayer = null;
 let userLocMarker = null;
+let userLocCircle = null;
 let toastTimer = null;
 let livePulseTimer = null;
 let unsubscribePublicStream = null;
@@ -519,6 +520,34 @@ function computeRoute() {
   };
 }
 
+
+function drawUserLocation() {
+  if (!map || !window.L || !state.currentLocation) return;
+  const { lat, lng, accuracy } = state.currentLocation;
+  if (userLocCircle) userLocCircle.remove();
+  if (userLocMarker) userLocMarker.remove();
+  if (accuracy && accuracy > 30) {
+    userLocCircle = L.circle([lat, lng], { radius: accuracy, color: "#2f7bff", weight: 1, opacity: 0.35, fillColor: "#2f7bff", fillOpacity: 0.12, interactive: false }).addTo(map);
+  } else userLocCircle = null;
+  userLocMarker = L.circleMarker([lat, lng], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1, zIndexOffset: 1000 }).addTo(map);
+  userLocMarker.bindTooltip("You are here", { direction: "top", offset: [0, -10] });
+}
+
+function locateMe(center = true) {
+  if (!navigator.geolocation) return showToast("Location isn't available in this browser \u2014 you can still browse the map.");
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
+      drawUserLocation();
+      if (center) map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
+      renderMapOverlays();
+      drawUserLocation();
+    },
+    () => showToast("No worries \u2014 allow location access and tap My GPS to see your blue dot."),
+    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+  );
+}
+
 // Map Initialization & Updates
 function initMap() {
   if (!window.L) {
@@ -530,6 +559,11 @@ function initMap() {
   routeLayer = L.layerGroup().addTo(map);
   cruiseLayer = L.layerGroup().addTo(map);
   applyMapTiles();
+  if (navigator.permissions?.query) {
+    navigator.permissions.query({ name: "geolocation" }).then((st) => {
+      if (st.state === "granted") locateMe(true);
+    }).catch(() => {});
+  }
 }
 
 function applyMapTiles() {
@@ -2010,17 +2044,7 @@ function wireEvents() {
     renderAll();
   });
 
-  document.getElementById("locateMeBtn").addEventListener("click", () => {
-    if (!navigator.geolocation) return showToast("GPS unavailable.");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
-        renderMapOverlays();
-      },
-      () => showToast("Allow location access to center the map.")
-    );
-  });
+  document.getElementById("locateMeBtn").addEventListener("click", () => locateMe(true));
 
   document.getElementById("openRouteTabBtn").addEventListener("click", () => switchTab("route"));
 
