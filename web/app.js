@@ -92,6 +92,21 @@ function distanceMeters(lat1, lng1, lat2, lng2) {
   return haversineMiles(lat1, lng1, lat2, lng2) * 1609.344;
 }
 
+function formatRouteLegDistance(display) {
+  const route = computeRoute();
+  if (!route) return "";
+  const idx = route.ordered.findIndex((d) => d.id === display.id);
+  if (idx < 0) return "";
+  if (idx === 0) {
+    if (!route.origin) return "Stop 1 in your Evening Route";
+    const miles = haversineMiles(route.origin.lat, route.origin.lng, display.latitude, display.longitude);
+    return `Stop 1 in your Evening Route — ${miles < 0.1 ? "<0.1" : miles.toFixed(1)} mi from you`;
+  }
+  const prev = route.ordered[idx - 1];
+  const miles = haversineMiles(prev.latitude, prev.longitude, display.latitude, display.longitude);
+  return `Stop ${idx + 1} in your Evening Route — ${miles < 0.1 ? "<0.1" : miles.toFixed(1)} mi from previous stop (${prev.title})`;
+}
+
 function formatDistanceFromUser(display) {
   const loc = state.currentLocation;
   if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return "";
@@ -923,17 +938,21 @@ function renderRoutePlanner() {
     <p class="muted">${route.ordered.length} stops &bull; ~${route.totalMiles} miles &bull; ~${route.driveMinutes} min driving &bull; ~${route.totalMinutes} min total (with ${state.dwellMinutes} min/stop)</p>`;
 
   stopsList.innerHTML = route.ordered
-    .map(
-      (d, idx) => `
+    .map((d, idx) => {
+      const prev = idx === 0 ? (route.origin ? { latitude: route.origin.lat, longitude: route.origin.lng, title: "you" } : null) : route.ordered[idx - 1];
+      const leg = prev ? haversineMiles(prev.latitude, prev.longitude, d.latitude, d.longitude) : null;
+      const legText = leg === null ? "" : idx === 0 ? `${leg < 0.1 ? "<0.1" : leg.toFixed(1)} mi from you` : `${leg < 0.1 ? "<0.1" : leg.toFixed(1)} mi from previous stop`;
+      return `
       <div class="card card-header">
         <div>
           <span class="badge badge-gold">Stop ${idx + 1}</span>
           <h3 class="card-title">${escapeHtml(d.title)}</h3>
           <p class="muted">${isLocationPublic(d, viewerUid()) ? escapeHtml(d.addressLabel) : "Address hidden by host"}</p>
+          ${legText ? `<p class="muted">${escapeHtml(legText)}</p>` : ""}
         </div>
         <button class="btn-sm btn-danger-outline" data-remove-stop="${escapeHtml(d.id)}">Remove</button>
-      </div>`
-    )
+      </div>`;
+    })
     .join("");
 
   stopsList.querySelectorAll("[data-remove-stop]").forEach((btn) => {
@@ -1189,6 +1208,7 @@ function openDetailModal(id) {
     </div>
     <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.viewingHours || "5:30 PM – 10:00 PM")}</p>
     ${formatDistanceFromUser(d) ? `<p><strong>Distance:</strong> ${escapeHtml(formatDistanceFromUser(d))}</p>` : `<p class="muted">Tap My GPS to see how far this is from you.</p>`}
+    ${formatRouteLegDistance(d) ? `<p><strong>Route:</strong> ${escapeHtml(formatRouteLegDistance(d))}</p>` : ""}
     <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host (location opt-in unchecked)"}</p>
     <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Approach status hidden by host"}</p>
     ${d.radioFrequency ? `<p><strong>FM Radio:</strong> ${escapeHtml(d.radioFrequency)}</p>` : ""}
