@@ -393,6 +393,9 @@ let userLocCircle = null;
 let locationWatchId = null;
 let followLocation = false;
 let locationErrorShown = false;
+let nearDisplayToastedIds = new Set();
+let lastNearDisplayToastAt = 0;
+let lastNearDisplayCheckAt = 0;
 let toastTimer = null;
 let livePulseTimer = null;
 let unsubscribePublicStream = null;
@@ -607,6 +610,226 @@ function computeRoute() {
 }
 
 
+// Named cruises: preset routes Grace knows are good drives. A cruise picks
+// every display whose address is on the road, plus any pin within 0.5 mi of
+// the road corridor (polyline of geocoded points along the road), ordered
+// by position along the road. Counts are honest: as of Dec 2026 the map has
+// 0 pins on Scott Mill, 1 on Loretto, 0 on Losco/Shad, 2 on Mandarin Rd
+// (near Loretto), 0 on County Dock (1 within 0.5 mi) — the presets fill in
+// automatically as displays are added (starter, cloud, and local pins all
+// count via allDisplays()). Grace's local route knowledge is the point:
+// pretty drives between spots, even where pins are thin today.
+const NAMED_CRUISES = [
+  {
+    id: "scott-mill",
+    name: "Scott Mill Cruise",
+    roadLabel: "Scott Mill Rd",
+    addressPattern: /\bscott\s*mill\s+(rd|road)\b/i,
+    corridor: [
+      [30.20044, -81.63534], // 9700 Scott Mill Rd
+      [30.18982, -81.6315], // 10200 Scott Mill Rd
+      [30.186024, -81.637226], // 10566 Scott Mill Rd
+      [30.17508, -81.63861], // 11000 Scott Mill Rd
+      [30.166612, -81.640343], // 11403 Scott Mill Rd
+    ],
+  },
+  {
+    id: "loretto",
+    name: "Loretto Cruise",
+    roadLabel: "Loretto Rd",
+    addressPattern: /\bloretto\s+(rd|road)\b/i,
+    corridor: [
+      [30.16074, -81.63141], // 3000 Loretto Rd
+      [30.1605, -81.62639], // Loretto Rd & Gwynford Ln
+      [30.16016, -81.62476], // 3300 Loretto Rd
+      [30.15908, -81.60717], // 3900 Loretto Rd (Loretto Elementary)
+      [30.16034, -81.59973], // 4198 Loretto Rd
+    ],
+  },
+  {
+    id: "losco-to-shad",
+    name: "Losco to Shad Cruise",
+    roadLabel: "Losco Rd / Shad Rd",
+    addressPattern: /\b(losco|shad)\s+(rd|road)\b/i,
+    corridor: [
+      [30.17322, -81.60557], // 3900 Losco Rd
+      [30.1736, -81.60364], // Losco Rd & Old St Augustine Rd
+      [30.17205, -81.5942], // 4600 Losco Rd
+      [30.17226, -81.58613], // Losco Rd (street center)
+      [30.17228, -81.57401], // 5200 Losco Rd
+      [30.19636, -81.56989], // 5598 Shad Rd (connector north, then Shad E->W)
+      [30.19357, -81.5765], // Shad Rd (street center)
+      [30.19391, -81.5801], // 5209 Shad Rd
+    ],
+  },
+  {
+    id: "mandarin-rd",
+    name: "Mandarin Rd Cruise",
+    roadLabel: "Mandarin Rd",
+    addressPattern: /\bmandarin\s+(rd|road)\b/i,
+    // The stretch near Loretto: Scott Mill side down past the Loretto Rd
+    // intersection to Rivergate / Julington Creek side.
+    corridor: [
+      [30.16735, -81.63417], // 11500 Mandarin Rd
+      [30.16631, -81.64398], // 11850 Mandarin Rd
+      [30.16377, -81.64792], // Mandarin Rd & Loretto Rd
+      [30.1608, -81.65878], // 12447 Mandarin Rd
+      [30.1502, -81.6645], // Rivergate Dr & Mandarin Rd
+      [30.14193, -81.66651], // 13500 Mandarin Rd
+    ],
+  },
+  {
+    id: "county-dock",
+    name: "County Dock Cruise",
+    roadLabel: "County Dock Rd",
+    addressPattern: /\bcounty\s+dock\s+(rd|road)\b/i,
+    corridor: [
+      [30.16536, -81.64556], // County Dock Rd & Mandarin Rd
+      [30.1654, -81.655], // west toward the river (approx. end of road)
+    ],
+  },
+];
+
+const CRUISE_CORRIDOR_RADIUS_MILES = 0.5;
+
+// Distance from a point to the corridor polyline, plus miles along the
+// corridor where the closest point falls (for road order).
+function corridorPosition(lat, lng, corridor) {
+  const kx = 69.17 * Math.cos((lat * Math.PI) / 180);
+  const ky = 69.0;
+  const px = lng * kx;
+  const py = lat * ky;
+  let bestDist = Infinity;
+  let bestAlong = 0;
+  let acc = 0;
+  for (let i = 0; i < corridor.length - 1; i++) {
+    const [aLat, aLng] = corridor[i];
+    const [bLat, bLng] = corridor[i + 1];
+    const segLen = haversineMiles(aLat, aLng, bLat, bLng);
+    const ax = aLng * kx;
+    const ay = aLat * ky;
+    const dx = bLng * kx - ax;
+    const dy = bLat * ky - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    const dist = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestAlong = acc + t * segLen;
+    }
+    acc += segLen;
+  }
+  return { distMiles: bestDist, alongMiles: bestAlong };
+}
+
+function cruiseDisplays(cruise) {
+  return allDisplays()
+    .filter((d) => typeof d.latitude === "number" && typeof d.longitude === "number")
+    .map((d) => ({
+      display: d,
+      onRoad: cruise.addressPattern.test(d.addressLabel || "") || cruise.addressPattern.test(d.title || ""),
+      ...corridorPosition(d.latitude, d.longitude, cruise.corridor),
+    }))
+    .filter((x) => x.onRoad || x.distMiles <= CRUISE_CORRIDOR_RADIUS_MILES)
+    // Road order for corridor pins; address matches whose coords sit far
+    // off the corridor (approximate pins) go last instead of clamping to
+    // the start of the road.
+    .sort((a, b) =>
+      (a.distMiles > CRUISE_CORRIDOR_RADIUS_MILES) - (b.distMiles > CRUISE_CORRIDOR_RADIUS_MILES) ||
+      a.alongMiles - b.alongMiles ||
+      a.distMiles - b.distMiles
+    )
+    .map((x) => x.display);
+}
+
+function applyNamedCruise(cruise) {
+  const picks = cruiseDisplays(cruise).slice(0, 15);
+  if (!picks.length) {
+    // Don't wipe an existing route for an empty preset.
+    showToast(`No pins on ${cruise.roadLabel} yet \u2014 cruise it, drop pins, and the ${cruise.name} fills in!`);
+    return;
+  }
+  state.selectedStopIds = picks.map((d) => d.id);
+  // Road order is the point of a named cruise; auto-optimize would shuffle it.
+  state.autoOptimize = false;
+  const opt = document.getElementById("optAutoOptimize");
+  if (opt) opt.checked = false;
+  renderAll();
+  showToast(`\u{1F697} ${cruise.name}: ${picks.length} stop${picks.length === 1 ? "" : "s"} in road order!`);
+}
+
+function updateNamedCruiseChips() {
+  document.querySelectorAll("[data-named-cruise]").forEach((btn) => {
+    const cruise = NAMED_CRUISES.find((c) => c.id === btn.dataset.namedCruise);
+    if (!cruise) return;
+    const count = cruiseDisplays(cruise).length;
+    btn.textContent = `\u{1F697} ${cruise.name} (${count} pin${count === 1 ? "" : "s"}${count ? "" : " yet"})`;
+  });
+}
+
+// Chips are injected from JS (index.html unchanged), above the route
+// options card in the planner.
+function injectNamedCruiseChips() {
+  if (document.getElementById("namedCruisesCard")) return;
+  const anchor = document.getElementById("quickTourBtn")?.closest(".section-header");
+  if (!anchor) return;
+  const card = document.createElement("div");
+  card.id = "namedCruisesCard";
+  card.className = "card";
+  card.innerHTML = `
+    <strong>Named Cruises</strong>
+    <p class="muted">Grace's known-good drives, in road order. Pins fill in as displays are added.</p>
+    <div class="btn-group">
+      ${NAMED_CRUISES.map((c) => `<button class="btn-sm btn-secondary" data-named-cruise="${c.id}"></button>`).join("")}
+    </div>`;
+  anchor.insertAdjacentElement("afterend", card);
+  card.querySelectorAll("[data-named-cruise]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cruise = NAMED_CRUISES.find((c) => c.id === btn.dataset.namedCruise);
+      if (cruise) applyNamedCruise(cruise);
+    });
+  });
+  updateNamedCruiseChips();
+}
+
+// Near-display toast: while a location watch is running (My dot or Cruise),
+// pop "✨ You're near <name>!" when the user comes within ~400 ft (120 m)
+// of a display. Once per display per session; nearest only per check, with
+// a cooldown between toasts so a cluster of nearby displays doesn't spam.
+// Displays skipped by the cooldown stay eligible and can toast on a later
+// fix if the user is still near them. The first fix counts too (nearest
+// only), so opening the map already parked by a display still pops it.
+const NEAR_DISPLAY_RADIUS_METERS = 120;
+const NEAR_DISPLAY_TOAST_COOLDOWN_MS = 10000;
+const NEAR_DISPLAY_CHECK_INTERVAL_MS = 2000;
+
+function checkNearDisplays(loc) {
+  if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return;
+  // A fix vaguer than the radius itself would toast at random; wait for a
+  // tighter fix instead.
+  if (typeof loc.accuracy === "number" && loc.accuracy > NEAR_DISPLAY_RADIUS_METERS) return;
+  const now = Date.now();
+  if (now - lastNearDisplayCheckAt < NEAR_DISPLAY_CHECK_INTERVAL_MS) return;
+  lastNearDisplayCheckAt = now;
+  if (now - lastNearDisplayToastAt < NEAR_DISPLAY_TOAST_COOLDOWN_MS) return;
+  let nearest = null;
+  let nearestMeters = Infinity;
+  for (const d of allDisplays()) {
+    if (!d || nearDisplayToastedIds.has(d.id)) continue;
+    if (typeof d.latitude !== "number" || typeof d.longitude !== "number" || !d.title) continue;
+    const meters = distanceMeters(loc.lat, loc.lng, d.latitude, d.longitude);
+    if (meters <= NEAR_DISPLAY_RADIUS_METERS && meters < nearestMeters) {
+      nearest = d;
+      nearestMeters = meters;
+    }
+  }
+  if (!nearest) return;
+  nearDisplayToastedIds.add(nearest.id);
+  lastNearDisplayToastAt = now;
+  showToast(`\u2728 You're near ${nearest.title}!`);
+}
+
 function drawUserLocation() {
   if (!map || !window.L || !state.currentLocation) return;
   const { lat, lng, accuracy } = state.currentLocation;
@@ -677,6 +900,7 @@ function locateMe(center = true, follow = center) {
       locationErrorShown = false;
       state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       drawUserLocation();
+      checkNearDisplays(state.currentLocation);
       if (firstFix) {
         firstFix = false;
         if (center) map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
@@ -1043,6 +1267,7 @@ function renderFloatingBars() {
 }
 
 function renderRoutePlanner() {
+  updateNamedCruiseChips();
   const route = computeRoute();
   const summaryBox = document.getElementById("routeSummaryBox");
   const stopsList = document.getElementById("routeStopsList");
@@ -1661,6 +1886,7 @@ function toggleCruiseMode() {
     (pos) => {
       const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       state.currentLocation = pt;
+      checkNearDisplays(pt);
       const last = state.cruiseTrail[state.cruiseTrail.length - 1];
       if (!last || haversineMiles(last.lat, last.lng, pt.lat, pt.lng) >= 0.008) {
         state.cruiseTrail = [...state.cruiseTrail, pt].slice(-500);
@@ -2268,6 +2494,7 @@ function wireEvents() {
     state.selectedStopIds = [];
     renderAll();
   });
+  injectNamedCruiseChips();
 
   // Form listeners
   document.getElementById("roleHostBtn").addEventListener("click", () => setFormRole("NEIGHBORHOOD_HOME"));
