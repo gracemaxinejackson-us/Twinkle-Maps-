@@ -390,6 +390,9 @@ let routeLayer = null;
 let cruiseLayer = null;
 let userLocMarker = null;
 let userLocCircle = null;
+let locationWatchId = null;
+let followLocation = false;
+let locationErrorShown = false;
 let toastTimer = null;
 let livePulseTimer = null;
 let unsubscribePublicStream = null;
@@ -485,6 +488,49 @@ function showToast(msg) {
   toastTimer = setTimeout(() => el.classList.add("hidden"), 3400);
 }
 
+// Loop-aware ordering: nearest-neighbor alone can strand the last stop far
+// from the start, making the return leg huge. When "Loop back to start" is
+// on, run a 2-opt pass on the closed tour (start -> stops -> start) so the
+// ordering accounts for the trip home. The start point stays fixed: the
+// user's GPS origin when set, otherwise the first stop.
+function improveLoopOrder(ordered, origin) {
+  const anchor = origin
+    ? { latitude: origin.lat, longitude: origin.lng }
+    : ordered[0];
+  const stops = origin ? [...ordered] : ordered.slice(1);
+  if (stops.length < 2) return ordered;
+  const leg = (a, b) => haversineMiles(a.latitude, a.longitude, b.latitude, b.longitude);
+  const tourMiles = (list) => {
+    let total = leg(anchor, list[0]);
+    for (let i = 0; i < list.length - 1; i++) total += leg(list[i], list[i + 1]);
+    return total + leg(list[list.length - 1], anchor);
+  };
+  let best = stops;
+  let bestMiles = tourMiles(best);
+  let improved = true;
+  let guard = 0;
+  while (improved && guard++ < 50) {
+    improved = false;
+    for (let i = 0; i < best.length - 1 && !improved; i++) {
+      for (let j = i + 1; j < best.length; j++) {
+        const candidate = [
+          ...best.slice(0, i),
+          ...best.slice(i, j + 1).reverse(),
+          ...best.slice(j + 1),
+        ];
+        const miles = tourMiles(candidate);
+        if (miles < bestMiles - 1e-9) {
+          best = candidate;
+          bestMiles = miles;
+          improved = true;
+          break;
+        }
+      }
+    }
+  }
+  return origin ? best : [ordered[0], ...best];
+}
+
 // Route Optimization (nearest-neighbor heuristic matching RouteOptimizer.kt)
 function computeRoute() {
   const byId = new Map(allDisplays().map((d) => [d.id, d]));
@@ -521,6 +567,17 @@ function computeRoute() {
     }
   }
 
+  // Loop back to start: finish where the route began (GPS origin when set,
+  // otherwise the first stop). Needs at least 1 stop with an origin, or
+  // 2 stops without one, for a return leg to exist.
+  const isLoop = Boolean(state.roundTrip && ordered.length >= (origin ? 1 : 2));
+  if (isLoop && state.autoOptimize) {
+    ordered = improveLoopOrder(ordered, origin);
+  }
+  const startPoint = origin
+    ? { lat: origin.lat, lng: origin.lng, label: "your starting point" }
+    : { lat: ordered[0].latitude, lng: ordered[0].longitude, label: ordered[0].title };
+
   let totalMiles = 0;
   if (origin && ordered.length) {
     totalMiles += haversineMiles(origin.lat, origin.lng, ordered[0].latitude, ordered[0].longitude);
@@ -528,10 +585,11 @@ function computeRoute() {
   for (let i = 0; i < ordered.length - 1; i++) {
     totalMiles += haversineMiles(ordered[i].latitude, ordered[i].longitude, ordered[i + 1].latitude, ordered[i + 1].longitude);
   }
-  if (state.roundTrip && ordered.length >= 2) {
-    const endPt = origin || { lat: ordered[0].latitude, lng: ordered[0].longitude };
+  let returnMiles = 0;
+  if (isLoop) {
     const last = ordered[ordered.length - 1];
-    totalMiles += haversineMiles(last.latitude, last.longitude, endPt.lat, endPt.lng);
+    returnMiles = haversineMiles(last.latitude, last.longitude, startPoint.lat, startPoint.lng);
+    totalMiles += returnMiles;
   }
   const driveMinutes = Math.max(2, Math.round((totalMiles / 24) * 60));
   const totalMinutes = driveMinutes + ordered.length * state.dwellMinutes;
@@ -542,6 +600,9 @@ function computeRoute() {
     driveMinutes,
     totalMinutes,
     origin,
+    isLoop,
+    returnMiles: Number(returnMiles.toFixed(1)),
+    startPoint,
   };
 }
 
@@ -549,27 +610,97 @@ function computeRoute() {
 function drawUserLocation() {
   if (!map || !window.L || !state.currentLocation) return;
   const { lat, lng, accuracy } = state.currentLocation;
-  if (userLocCircle) userLocCircle.remove();
-  if (userLocMarker) userLocMarker.remove();
   if (accuracy && accuracy > 30) {
-    userLocCircle = L.circle([lat, lng], { radius: accuracy, color: "#2f7bff", weight: 1, opacity: 0.35, fillColor: "#2f7bff", fillOpacity: 0.12, interactive: false }).addTo(map);
-  } else userLocCircle = null;
-  userLocMarker = L.circleMarker([lat, lng], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1, zIndexOffset: 1000 }).addTo(map);
-  userLocMarker.bindTooltip("You are here", { direction: "top", offset: [0, -10] });
+    if (userLocCircle) {
+      userLocCircle.setLatLng([lat, lng]);
+      userLocCircle.setRadius(accuracy);
+    } else {
+      userLocCircle = L.circle([lat, lng], { radius: accuracy, color: "#2f7bff", weight: 1, opacity: 0.35, fillColor: "#2f7bff", fillOpacity: 0.12, interactive: false }).addTo(map);
+    }
+  } else if (userLocCircle) {
+    userLocCircle.remove();
+    userLocCircle = null;
+  }
+  if (userLocMarker) {
+    userLocMarker.setLatLng([lat, lng]);
+  } else {
+    userLocMarker = L.circleMarker([lat, lng], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1, zIndexOffset: 1000 }).addTo(map);
+    // Permanent small label so it's readable at a glance while driving;
+    // style injected here so this ships in app.js alone (no styles.css edit).
+    if (!document.getElementById("youAreHereLabelStyle")) {
+      const style = document.createElement("style");
+      style.id = "youAreHereLabelStyle";
+      style.textContent =
+        ".you-are-here-label{background:rgba(10,25,47,.88);color:#fff;border:none;border-radius:999px;" +
+        "box-shadow:0 1px 4px rgba(0,0,0,.45);font-size:11px;font-weight:700;line-height:1;" +
+        "padding:4px 8px;pointer-events:none;white-space:nowrap}" +
+        ".you-are-here-label::before{display:none}";
+      document.head.appendChild(style);
+    }
+    userLocMarker.bindTooltip("You are here", {
+      permanent: true,
+      direction: "top",
+      offset: [0, -12],
+      opacity: 1,
+      className: "you-are-here-label",
+    });
+  }
 }
 
-function locateMe(center = true) {
+// Live blue dot: watchPosition keeps the dot moving with the user.
+// Follow mode (map pans with the dot) turns on when the user taps the
+// "My dot" button — including after dragging the map away, which turns
+// follow off; tapping the button brings them back to their dot and
+// re-engages follow.
+function updateLocateButton() {
+  const btn = document.getElementById("locateMeBtn");
+  if (!btn) return;
+  btn.textContent = "\u{1F4CD} My dot";
+  btn.title = "Back to my dot (you are here) \u2014 recenter and follow";
+  btn.setAttribute("aria-label", "Back to my dot, you are here: recenter the map on my location and follow it");
+  btn.setAttribute("aria-pressed", followLocation ? "true" : "false");
+  btn.style.outline = followLocation ? "2px solid #f6c453" : "";
+  btn.style.outlineOffset = followLocation ? "1px" : "";
+}
+
+function locateMe(center = true, follow = center) {
   if (!navigator.geolocation) return showToast("Location isn't available in this browser \u2014 you can still browse the map.");
-  navigator.geolocation.getCurrentPosition(
+  followLocation = follow;
+  updateLocateButton();
+  if (locationWatchId !== null) {
+    if (center && state.currentLocation) map?.setView([state.currentLocation.lat, state.currentLocation.lng], Math.max(map.getZoom(), 14));
+    return;
+  }
+  let firstFix = true;
+  locationWatchId = navigator.geolocation.watchPosition(
     (pos) => {
+      locationErrorShown = false;
       state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       drawUserLocation();
-      if (center) map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
-      renderMapOverlays();
-      drawUserLocation();
+      if (firstFix) {
+        firstFix = false;
+        if (center) map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
+        renderMapOverlays();
+        drawUserLocation();
+      } else if (followLocation) {
+        map?.panTo([state.currentLocation.lat, state.currentLocation.lng]);
+      }
     },
-    () => showToast("No worries \u2014 allow location access and tap My GPS to see your blue dot."),
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 }
+    (err) => {
+      if (err.code === err.PERMISSION_DENIED) {
+        navigator.geolocation.clearWatch(locationWatchId);
+        locationWatchId = null;
+        followLocation = false;
+        updateLocateButton();
+        showToast("No worries \u2014 allow location access and tap My dot to see your blue dot.");
+        locationErrorShown = true;
+      } else if (!locationErrorShown) {
+        // Transient GPS hiccup: watch stays alive, next fix recovers.
+        showToast("Still finding your location\u2026");
+        locationErrorShown = true;
+      }
+    },
+    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
   );
 }
 
@@ -583,10 +714,11 @@ function initMap() {
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
   cruiseLayer = L.layerGroup().addTo(map);
+  map.on("dragstart", () => { followLocation = false; updateLocateButton(); });
   applyMapTiles();
   if (navigator.permissions?.query) {
     navigator.permissions.query({ name: "geolocation" }).then((st) => {
-      if (st.state === "granted") locateMe(true);
+      if (st.state === "granted") locateMe(true, false); // center once on load; follow only after tapping My dot
     }).catch(() => {});
   }
 }
@@ -621,7 +753,7 @@ function renderMapOverlays() {
     const latLngs = [];
     if (route.origin) latLngs.push([route.origin.lat, route.origin.lng]);
     route.ordered.forEach((d) => latLngs.push([d.latitude, d.longitude]));
-    if (state.roundTrip && latLngs.length >= 2) latLngs.push(latLngs[0]);
+    if (route.isLoop && latLngs.length >= 2) latLngs.push(latLngs[0]);
     if (latLngs.length >= 2) {
       L.polyline(latLngs, { color: "#0e291f", weight: 8, opacity: 0.9 }).addTo(routeLayer);
       L.polyline(latLngs, { color: "#f6c453", weight: 4.5, opacity: 0.95 }).addTo(routeLayer);
@@ -737,16 +869,7 @@ function renderMapOverlays() {
     m.on("click", () => openCruisePinModal(pin.id));
   });
 
-  if (state.currentLocation) {
-    if (userLocMarker) map.removeLayer(userLocMarker);
-    userLocMarker = L.circleMarker([state.currentLocation.lat, state.currentLocation.lng], {
-      radius: 7,
-      color: "#fff",
-      weight: 2,
-      fillColor: "#38bdf8",
-      fillOpacity: 1,
-    }).addTo(map);
-  }
+  drawUserLocation();
 }
 
 // Rendering UI Panels
@@ -913,8 +1036,8 @@ function renderFloatingBars() {
     document.getElementById("floatingRouteTitle").textContent =
       `${route.ordered.length} stop${route.ordered.length === 1 ? "" : "s"} in Evening Route`;
     document.getElementById("floatingRouteSub").textContent =
-      route.ordered.length >= 2
-        ? `${route.totalMiles} mi • ${route.driveMinutes} min drive (${route.totalMinutes} min total)`
+      route.ordered.length >= 2 || route.isLoop
+        ? `${route.totalMiles} mi${route.isLoop ? " loop" : ""} • ${route.driveMinutes} min drive (${route.totalMinutes} min total)`
         : "Add 1 more stop to optimize";
   }
 }
@@ -935,7 +1058,7 @@ function renderRoutePlanner() {
   summaryBox.classList.remove("hidden");
   summaryBox.innerHTML = `
     <strong>Optimized Tour Summary</strong>
-    <p class="muted">${route.ordered.length} stops &bull; ~${route.totalMiles} miles &bull; ~${route.driveMinutes} min driving &bull; ~${route.totalMinutes} min total (with ${state.dwellMinutes} min/stop)</p>`;
+    <p class="muted">${route.ordered.length} stops &bull; ~${route.totalMiles} miles${route.isLoop ? ` (loop, incl. ~${route.returnMiles} mi back to start)` : ""} &bull; ~${route.driveMinutes} min driving &bull; ~${route.totalMinutes} min total (with ${state.dwellMinutes} min/stop)</p>`;
 
   stopsList.innerHTML = route.ordered
     .map((d, idx) => {
@@ -953,7 +1076,17 @@ function renderRoutePlanner() {
         <button class="btn-sm btn-danger-outline" data-remove-stop="${escapeHtml(d.id)}">Remove</button>
       </div>`;
     })
-    .join("");
+    .join("") +
+    (route.isLoop
+      ? `
+      <div class="card card-header">
+        <div>
+          <span class="badge badge-green">Finish</span>
+          <h3 class="card-title">Loop back to start</h3>
+          <p class="muted">~${route.returnMiles} mi from the last stop back to ${escapeHtml(route.startPoint.label)}</p>
+        </div>
+      </div>`
+      : "");
 
   stopsList.querySelectorAll("[data-remove-stop]").forEach((btn) => {
     btn.addEventListener("click", () => toggleStopInRoute(btn.dataset.removeStop));
@@ -963,8 +1096,19 @@ function renderRoutePlanner() {
     exportRow.classList.remove("hidden");
     const coords = route.ordered.map((d) => `${d.latitude},${d.longitude}`);
     const originParam = route.origin ? `${route.origin.lat},${route.origin.lng}` : coords[0];
-    const dest = state.roundTrip ? originParam : coords[coords.length - 1];
-    const waypoints = (state.roundTrip ? coords : coords.slice(0, -1)).join("|");
+    // Loop: destination is the start point again. With a GPS origin every
+    // stop is a waypoint; without one, stop 1 is both origin and final
+    // destination, so waypoints are stops 2..n. Non-loop waypoints are the
+    // stops between origin and final destination (no duplicated origin).
+    const dest = route.isLoop ? originParam : coords[coords.length - 1];
+    const waypointList = route.isLoop
+      ? route.origin
+        ? coords
+        : coords.slice(1)
+      : route.origin
+        ? coords.slice(0, -1)
+        : coords.slice(1, -1);
+    const waypoints = waypointList.join("|");
     const gUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originParam)}&destination=${encodeURIComponent(dest)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=driving`;
     const aUrl = `https://maps.apple.com/?daddr=${encodeURIComponent(coords[0])}`;
     document.getElementById("googleMapsLink").href = gUrl;
@@ -1207,7 +1351,7 @@ function openDetailModal(id) {
       ${photos.length ? `<span class="badge badge-green">${photos.length} Community Photo${photos.length === 1 ? "" : "s"}</span>` : ""}
     </div>
     <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.viewingHours || "5:30 PM – 10:00 PM")}</p>
-    ${formatDistanceFromUser(d) ? `<p><strong>Distance:</strong> ${escapeHtml(formatDistanceFromUser(d))}</p>` : `<p class="muted">Tap My GPS to see how far this is from you.</p>`}
+    ${formatDistanceFromUser(d) ? `<p><strong>Distance:</strong> ${escapeHtml(formatDistanceFromUser(d))}</p>` : `<p class="muted">Tap My dot to see how far this is from you.</p>`}
     ${formatRouteLegDistance(d) ? `<p><strong>Route:</strong> ${escapeHtml(formatRouteLegDistance(d))}</p>` : ""}
     <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host (location opt-in unchecked)"}</p>
     <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Approach status hidden by host"}</p>
@@ -1515,7 +1659,7 @@ function toggleCruiseMode() {
   let centered = false;
   state.cruiseWatchId = navigator.geolocation.watchPosition(
     (pos) => {
-      const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+      const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
       state.currentLocation = pt;
       const last = state.cruiseTrail[state.cruiseTrail.length - 1];
       if (!last || haversineMiles(last.lat, last.lng, pt.lat, pt.lng) >= 0.008) {
@@ -1768,7 +1912,7 @@ function resetForm() {
   document.getElementById("displayForm").reset();
   clearFormPhoto();
   document.getElementById("noteCharCounter").textContent = "0/140";
-  document.getElementById("formCoordStatus").textContent = "Enter address and click Locate, or tap My GPS.";
+  document.getElementById("formCoordStatus").textContent = "Enter address and click Locate, or tap My dot.";
   setFormRole("NEIGHBORHOOD_HOME");
 }
 
@@ -2075,6 +2219,7 @@ function wireEvents() {
     renderAll();
   });
 
+  updateLocateButton();
   document.getElementById("locateMeBtn").addEventListener("click", () => locateMe(true));
 
   document.getElementById("openRouteTabBtn").addEventListener("click", () => switchTab("route"));
@@ -2084,6 +2229,10 @@ function wireEvents() {
     state.autoOptimize = e.target.checked;
     renderAll();
   });
+  // Wording Grace asked for; index.html still says "Round-trip back to
+  // start", so relabel here until that file is next uploaded.
+  const roundTripLabel = document.querySelector("#optRoundTrip")?.closest("label")?.querySelector("span");
+  if (roundTripLabel) roundTripLabel.textContent = "Loop back to start (finish where you started)";
   document.getElementById("optRoundTrip").addEventListener("change", (e) => {
     state.roundTrip = e.target.checked;
     renderAll();
@@ -2193,7 +2342,7 @@ function wireEvents() {
     const address = document.getElementById("formAddress").value.trim();
     if (!state.formLatLng) {
       const hit = await geocodeOsm(address);
-      if (!hit) return showToast("Please click Locate or My GPS so we can place the pin.");
+      if (!hit) return showToast("Please click Locate or My dot so we can place the pin.");
       state.formLatLng = { lat: hit.lat, lng: hit.lng };
     }
     const allowCarolers = canIncludeCarolersInForm();
