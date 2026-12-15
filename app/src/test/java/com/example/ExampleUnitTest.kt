@@ -192,4 +192,62 @@ class ExampleUnitTest {
     assertFalse(CommunityTag.CAROLERS_WELCOME in turnedOff.effectiveCommunityTags())
     assertTrue(CommunityTag.PANTRY_STOCKED in turnedOff.effectiveCommunityTags())
   }
+
+  @Test
+  fun showsCarolersBadgeAndPinBell_respectHostOptInAndPublicWalkThroughs() {
+    val ordinaryHome =
+      LightDisplay(
+        id = "home_ordinary",
+        ownerId = "owner_1",
+        listingCategory = ListingCategory.NEIGHBORHOOD_HOME.wireValue,
+        walkThrough = false,
+        showLocationPublicly = true,
+      )
+    assertFalse(ordinaryHome.showsCarolersBadgeFor("visitor"))
+    assertFalse(ordinaryHome.showsPinBellFor("visitor"))
+
+    val walkThroughHome =
+      ordinaryHome.copy(id = "home_walk", walkThrough = true)
+    assertTrue(walkThroughHome.showsCarolersBadgeFor("visitor"))
+    assertFalse(walkThroughHome.showsPinBellFor("visitor"))
+
+    val driveThroughBig =
+      LightDisplay(
+        id = "big_drive",
+        listingCategory = ListingCategory.BIG_DISPLAY.wireValue,
+        walkThrough = false,
+        showLocationPublicly = true,
+      )
+    assertFalse(driveThroughBig.showsCarolersBadgeFor("visitor"))
+    assertFalse(driveThroughBig.showsPinBellFor("visitor"))
+
+    val walkThroughBig = driveThroughBig.copy(id = "big_walk", walkThrough = true)
+    assertTrue(walkThroughBig.showsCarolersBadgeFor("visitor"))
+    assertFalse(walkThroughBig.showsPinBellFor("visitor"))
+
+    val paidAttraction =
+      LightDisplay(
+        id = "paid_1",
+        listingCategory = ListingCategory.TICKETED_ATTRACTION.wireValue,
+        admissionType = com.example.model.AdmissionType.PAID.wireValue,
+        walkThrough = true,
+        showLocationPublicly = true,
+      )
+    assertFalse(paidAttraction.showsCarolersBadgeFor("visitor"))
+
+    val optedInHome = ordinaryHome.copy(id = "home_opt", carolersOverride = true)
+    assertTrue(optedInHome.showsCarolersBadgeFor("visitor"))
+    assertTrue(optedInHome.showsPinBellFor("visitor"))
+
+    val driveByCheer =
+      LightDisplay(
+        id = "cheer_1",
+        listingCategory = ListingCategory.DRIVE_BY_CHEER.wireValue,
+        walkThrough = true,
+        carolersOverride = true,
+        showLocationPublicly = true,
+      )
+    assertFalse(driveByCheer.showsCarolersBadgeFor("visitor"))
+    assertFalse(driveByCheer.showsPinBellFor("visitor"))
+  }
 }

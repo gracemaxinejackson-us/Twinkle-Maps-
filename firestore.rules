@@ -26,6 +26,59 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'gracemaxinejackson@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isValidShowcaseDisplay(data, displayId) {
+      return (!('id' in data) || (data.id is string && data.id == displayId)) &&
+             data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.visibility in ['PUBLIC', 'PRIVATE'] &&
+             data.title is string && data.title.size() >= 3 && data.title.size() <= 120 &&
+             data.addressLabel is string && data.addressLabel.size() >= 3 && data.addressLabel.size() <= 200 &&
+             data.neighborhood is string && data.neighborhood.size() >= 2 && data.neighborhood.size() <= 80 &&
+             data.latitude is number && data.latitude >= -90.0 && data.latitude <= 90.0 &&
+             data.longitude is number && data.longitude >= -180.0 && data.longitude <= 180.0 &&
+             data.description is string && data.description.size() <= 800 &&
+             (!('whatToExpect' in data) || data.whatToExpect == null || (data.whatToExpect is string && data.whatToExpect.size() <= 400)) &&
+             (!('parkingTip' in data) || data.parkingTip == null || (data.parkingTip is string && data.parkingTip.size() <= 250)) &&
+             data.styleTag in ['MUSIC_SYNC', 'CLASSIC_WARM', 'WONDERLAND', 'INFLATABLES', 'INTERACTIVE'] &&
+             data.listingCategory in ['NEIGHBORHOOD_HOME', 'DRIVE_BY_CHEER', 'BIG_DISPLAY', 'TICKETED_ATTRACTION', 'SANTA_ACTIVITY'] &&
+             data.admissionType in ['FREE', 'PAID', 'DONATION'] &&
+             (!('ticketPriceLabel' in data) || data.ticketPriceLabel == null || (data.ticketPriceLabel is string && data.ticketPriceLabel.size() <= 60)) &&
+             (!('bookingUrl' in data) || data.bookingUrl == null || (data.bookingUrl is string && data.bookingUrl.size() <= 350 && (data.bookingUrl == '' || data.bookingUrl.matches('^https?://.*')))) &&
+             (!('radioFrequency' in data) || data.radioFrequency == null || (data.radioFrequency is string && data.radioFrequency.size() <= 20)) &&
+             data.viewingHours is string && data.viewingHours.size() >= 3 && data.viewingHours.size() <= 80 &&
+             data.startHour24 is int && data.startHour24 >= 0 && data.startHour24 <= 23 &&
+             data.endHour24 is int && data.endHour24 >= 0 && data.endHour24 <= 24 &&
+             data.kidFriendly is bool &&
+             data.walkThrough is bool &&
+             data.activeTonight is bool &&
+             data.photoPreset in ['MUSIC', 'CLASSIC', 'WONDERLAND', 'NONE'] &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500 && (data.photoUrl == '' || data.photoUrl.matches('^https?://.*')))) &&
+             data.cheerCount is int && data.cheerCount >= 0 && data.cheerCount <= 1000000 &&
+             (!('worthTheDriveCount' in data) || data.worthTheDriveCount == null || (data.worthTheDriveCount is int && data.worthTheDriveCount >= 0 && data.worthTheDriveCount <= 1000000)) &&
+             (!('listingType' in data) || data.listingType == null || data.listingType in ['residential', 'event']) &&
+             (!('displaySize' in data) || data.displaySize == null || data.displaySize in ['SMALL', 'MEDIUM', 'GRISWOLD']) &&
+             (!('startDate' in data) || data.startDate == null || (data.startDate is string && (data.startDate == '' || data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+             (!('endDate' in data) || data.endDate == null || (data.endDate is string && (data.endDate == '' || data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$')))) &&
+             (!('hoursText' in data) || data.hoursText == null || (data.hoursText is string && data.hoursText.size() <= 80)) &&
+             (!('isFree' in data) || data.isFree == null || data.isFree is bool) &&
+             (!('eventUrl' in data) || data.eventUrl == null || (data.eventUrl is string && data.eventUrl.size() <= 350 && (data.eventUrl == '' || data.eventUrl.matches('^https?://.*')))) &&
+             data.showLocationPublicly is bool &&
+             data.approachOptions is list && data.approachOptions.size() <= 5 && (data.approachOptions.size() == 0 || data.approachOptions[0] is string) &&
+             data.openChristmasEve is bool &&
+             data.openChristmasDay is bool &&
+             data.communityTags is list && data.communityTags.size() <= 8 && (data.communityTags.size() == 0 || data.communityTags[0] is string) &&
+             (!('hostNote' in data) || data.hostNote == null || (data.hostNote is string && data.hostNote.size() <= 140)) &&
+             (!('carolersOverride' in data) || data.carolersOverride == null || data.carolersOverride is bool) &&
+             data.showcaseSeed is bool &&
+             (!('createdAt' in data) || (data.createdAt is timestamp && data.createdAt <= request.time)) &&
+             (!('updatedAt' in data) || (data.updatedAt is timestamp && data.updatedAt <= request.time));
+    }
+
     function isValidLightDisplay(data) {
       return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
              data.visibility in ['PUBLIC', 'PRIVATE'] &&
@@ -124,6 +177,55 @@ service cloud.firestore {
       return !exists(/databases/$(database)/documents/displays/$(displayId)) ||
              get(/databases/$(database)/documents/displays/$(displayId)).data.visibility == 'PUBLIC' ||
              get(/databases/$(database)/documents/displays/$(displayId)).data.ownerId == request.auth.uid;
+    }
+
+    // Curated Showcase Displays (public read, admin-only write)
+    match /showcase_displays/{displayId} {
+      allow get: if isValidId(displayId);
+      allow list: if true;
+
+      allow create: if isAdmin() &&
+                       isValidId(displayId) &&
+                       incoming().keys().hasAll([
+                         'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
+                         'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
+                         'admissionType', 'viewingHours', 'startHour24', 'endHour24',
+                         'kidFriendly', 'walkThrough', 'activeTonight', 'photoPreset',
+                         'cheerCount', 'showLocationPublicly', 'approachOptions',
+                         'openChristmasEve', 'openChristmasDay', 'communityTags', 'showcaseSeed'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'id', 'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
+                         'latitude', 'longitude', 'description', 'whatToExpect', 'parkingTip',
+                         'styleTag', 'listingCategory', 'admissionType', 'ticketPriceLabel',
+                         'bookingUrl', 'radioFrequency', 'viewingHours', 'startHour24', 'endHour24',
+                         'kidFriendly', 'walkThrough', 'activeTonight', 'photoPreset', 'photoUrl',
+                         'cheerCount', 'worthTheDriveCount', 'listingType', 'displaySize',
+                         'startDate', 'endDate', 'hoursText', 'isFree', 'eventUrl',
+                         'showLocationPublicly', 'approachOptions', 'openChristmasEve',
+                         'openChristmasDay', 'communityTags', 'hostNote', 'carolersOverride',
+                         'showcaseSeed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidShowcaseDisplay(incoming(), displayId);
+
+      allow update: if isAdmin() &&
+                       isValidId(displayId) &&
+                       (!('createdAt' in existing()) || !('createdAt' in incoming()) || incoming().createdAt == existing().createdAt) &&
+                       incoming().keys().hasOnly([
+                         'id', 'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
+                         'latitude', 'longitude', 'description', 'whatToExpect', 'parkingTip',
+                         'styleTag', 'listingCategory', 'admissionType', 'ticketPriceLabel',
+                         'bookingUrl', 'radioFrequency', 'viewingHours', 'startHour24', 'endHour24',
+                         'kidFriendly', 'walkThrough', 'activeTonight', 'photoPreset', 'photoUrl',
+                         'cheerCount', 'worthTheDriveCount', 'listingType', 'displaySize',
+                         'startDate', 'endDate', 'hoursText', 'isFree', 'eventUrl',
+                         'showLocationPublicly', 'approachOptions', 'openChristmasEve',
+                         'openChristmasDay', 'communityTags', 'hostNote', 'carolersOverride',
+                         'showcaseSeed', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidShowcaseDisplay(incoming(), displayId);
+
+      allow delete: if isAdmin() && isValidId(displayId);
     }
 
     // Community Christmas Light Displays

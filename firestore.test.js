@@ -467,3 +467,136 @@ test("Safety reports: authenticated create, strict reporter isolation, immutable
   await assertFails(aliceDb.collection("reports").doc("rep_1").delete());
 });
 
+test("Showcase displays: public read for everyone, strict verified-admin-only writes, and idempotent overwrite", async () => {
+  const ADMIN_EMAIL = "gracemaxinejackson@gmail.com";
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID, { email: "alice@example.com", email_verified: true }).firestore();
+  const spoofAdminDb = testEnv.authenticatedContext("spoof_uid", { email: ADMIN_EMAIL, email_verified: false }).firestore();
+  const adminDb = testEnv.authenticatedContext("admin_uid", { email: ADMIN_EMAIL, email_verified: true }).firestore();
+  const now = new Date(Date.now() - 1000);
+
+  const showcasePayload = (id, overrides = {}) => ({
+    id,
+    ownerId: "community_showcase",
+    visibility: "PUBLIC",
+    title: "Downtown Jacksonville Christmas Tree",
+    addressLabel: "135 W Monroe St, Jacksonville, FL 32202",
+    neighborhood: "Downtown Jacksonville",
+    latitude: 30.3292,
+    longitude: -81.6591,
+    description: "Official 56-foot City of Jacksonville Christmas tree with synchronized LED shows.",
+    whatToExpect: "56-foot tree and evening light shows.",
+    parkingTip: "Free evening street meter parking.",
+    styleTag: "MUSIC_SYNC",
+    listingCategory: "BIG_DISPLAY",
+    admissionType: "FREE",
+    ticketPriceLabel: "Free City Tree & Show",
+    bookingUrl: "https://downtownjacksonville.org",
+    radioFrequency: null,
+    viewingHours: "5:30 PM – 11:00 PM",
+    startHour24: 17,
+    endHour24: 23,
+    kidFriendly: true,
+    walkThrough: true,
+    activeTonight: true,
+    photoPreset: "MUSIC",
+    photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/James_Weldon_Johnson_Park_1.jpg/960px-James_Weldon_Johnson_Park_1.jpg",
+    cheerCount: 22,
+    worthTheDriveCount: 14,
+    listingType: "event",
+    startDate: "2026-11-22",
+    endDate: "2027-01-05",
+    hoursText: "5:30 PM – 11:00 PM",
+    isFree: true,
+    eventUrl: "https://downtownjacksonville.org",
+    showLocationPublicly: true,
+    approachOptions: ["PARK_AND_WALK"],
+    openChristmasEve: true,
+    openChristmasDay: true,
+    communityTags: [],
+    showcaseSeed: true,
+    createdAt: now,
+    updatedAt: now,
+    ...overrides,
+  });
+
+  // Unauthenticated and non-admin signed-in users CANNOT create
+  await assertFails(unauthDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").set(showcasePayload("showcase_jax_downtown_tree")));
+  await assertFails(aliceDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").set(showcasePayload("showcase_jax_downtown_tree")));
+  await assertFails(spoofAdminDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").set(showcasePayload("showcase_jax_downtown_tree")));
+
+  // Verified admin CAN create with exact STARTER_DISPLAYS fields
+  await assertSucceeds(adminDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").set(showcasePayload("showcase_jax_downtown_tree")));
+
+  // Reject ghost field or mismatched id
+  await assertFails(
+    adminDb.collection("showcase_displays").doc("showcase_bad_id").set(showcasePayload("different_id"))
+  );
+  await assertFails(
+    adminDb.collection("showcase_displays").doc("showcase_ghost").set(showcasePayload("showcase_ghost", { ghostField: true }))
+  );
+
+  // ANYONE (including unauthenticated and regular signed-in users) CAN get & list showcase_displays
+  await assertSucceeds(unauthDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").get());
+  await assertSucceeds(unauthDb.collection("showcase_displays").get());
+  await assertSucceeds(aliceDb.collection("showcase_displays").get());
+
+  // Non-admin CANNOT update or delete
+  await assertFails(aliceDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").update({ title: "Hijacked", updatedAt: new Date(Date.now() - 200) }));
+  await assertFails(aliceDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").delete());
+
+  // Verified admin CAN idempotently overwrite/update using same doc ID
+  await assertSucceeds(
+    adminDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").set(
+      showcasePayload("showcase_jax_downtown_tree", {
+        title: "Downtown Jacksonville Christmas Tree (Live Edited)",
+        updatedAt: new Date(Date.now() - 100),
+      }),
+      { merge: true }
+    )
+  );
+
+  // Verified admin CAN delete
+  await assertSucceeds(adminDb.collection("showcase_displays").doc("showcase_jax_downtown_tree").delete());
+});
+
+test("Showcase displays: batch-importing all STARTER_DISPLAYS succeeds and re-importing overwrites idempotently", async () => {
+  const { STARTER_DISPLAYS } = await import("./web/displays.js");
+  const adminDb = testEnv
+    .authenticatedContext("admin_uid", { email: "gracemaxinejackson@gmail.com", email_verified: true })
+    .firestore();
+
+  const now = new Date(Date.now() - 1000);
+  const batch = adminDb.batch();
+  for (const item of STARTER_DISPLAYS) {
+    batch.set(adminDb.collection("showcase_displays").doc(item.id), {
+      ...item,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+  await assertSucceeds(batch.commit());
+
+  const snapAfterFirst = await adminDb.collection("showcase_displays").get();
+  if (snapAfterFirst.size !== STARTER_DISPLAYS.length) {
+    throw new Error(`Expected ${STARTER_DISPLAYS.length} docs, got ${snapAfterFirst.size}`);
+  }
+
+  // Re-import (overwrite via merge) without duplicating
+  const batch2 = adminDb.batch();
+  const later = new Date(Date.now() - 200);
+  for (const item of STARTER_DISPLAYS) {
+    batch2.set(
+      adminDb.collection("showcase_displays").doc(item.id),
+      { ...item, updatedAt: later },
+      { merge: true }
+    );
+  }
+  await assertSucceeds(batch2.commit());
+
+  const snapAfterSecond = await adminDb.collection("showcase_displays").get();
+  if (snapAfterSecond.size !== STARTER_DISPLAYS.length) {
+    throw new Error(`Expected ${STARTER_DISPLAYS.length} docs after re-import, got ${snapAfterSecond.size}`);
+  }
+});
+

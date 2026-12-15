@@ -348,9 +348,208 @@
         }
       },
       "required": ["reporterId", "displayId", "reason", "details", "createdAt"]
+    },
+    "ShowcaseDisplay": {
+      "title": "ShowcaseDisplay",
+      "description": "Curated public holiday light display stored in Firestore showcase_displays (replaces static starter array overrides live).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Document ID matching the showcase_displays document key."
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Curated owner identifier (e.g. community_showcase)."
+        },
+        "visibility": {
+          "type": "string",
+          "enum": ["PUBLIC", "PRIVATE"],
+          "description": "Visibility of the curated display."
+        },
+        "title": {
+          "type": "string",
+          "description": "Display title."
+        },
+        "addressLabel": {
+          "type": "string",
+          "description": "Street address or block label."
+        },
+        "neighborhood": {
+          "type": "string",
+          "description": "Neighborhood, city, or area."
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Latitude coordinate (-90 to 90)."
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Longitude coordinate (-180 to 180)."
+        },
+        "description": {
+          "type": "string",
+          "description": "Description of the curated display."
+        },
+        "whatToExpect": {
+          "type": "string",
+          "description": "Visitor expectations and highlights."
+        },
+        "parkingTip": {
+          "type": "string",
+          "description": "Parking and viewing guidance."
+        },
+        "styleTag": {
+          "type": "string",
+          "enum": ["MUSIC_SYNC", "CLASSIC_WARM", "WONDERLAND", "INFLATABLES", "INTERACTIVE"]
+        },
+        "listingCategory": {
+          "type": "string",
+          "enum": ["NEIGHBORHOOD_HOME", "DRIVE_BY_CHEER", "BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"]
+        },
+        "admissionType": {
+          "type": "string",
+          "enum": ["FREE", "PAID", "DONATION"]
+        },
+        "ticketPriceLabel": {
+          "type": "string",
+          "description": "Admission price or free summary."
+        },
+        "bookingUrl": {
+          "type": "string",
+          "description": "Optional official booking/event link."
+        },
+        "radioFrequency": {
+          "type": "string",
+          "description": "Optional FM frequency for synchronized music displays."
+        },
+        "viewingHours": {
+          "type": "string",
+          "description": "Viewing schedule summary."
+        },
+        "startHour24": {
+          "type": "integer",
+          "description": "Opening hour (0-23)."
+        },
+        "endHour24": {
+          "type": "integer",
+          "description": "Closing hour (0-24)."
+        },
+        "kidFriendly": {
+          "type": "boolean"
+        },
+        "walkThrough": {
+          "type": "boolean"
+        },
+        "activeTonight": {
+          "type": "boolean"
+        },
+        "photoPreset": {
+          "type": "string",
+          "enum": ["MUSIC", "CLASSIC", "WONDERLAND", "NONE"]
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional verified photo URL."
+        },
+        "cheerCount": {
+          "type": "integer"
+        },
+        "worthTheDriveCount": {
+          "type": "integer"
+        },
+        "listingType": {
+          "type": "string",
+          "enum": ["residential", "event"]
+        },
+        "displaySize": {
+          "type": "string",
+          "enum": ["SMALL", "MEDIUM", "GRISWOLD"]
+        },
+        "startDate": {
+          "type": "string"
+        },
+        "endDate": {
+          "type": "string"
+        },
+        "hoursText": {
+          "type": "string"
+        },
+        "isFree": {
+          "type": "boolean"
+        },
+        "eventUrl": {
+          "type": "string"
+        },
+        "showLocationPublicly": {
+          "type": "boolean"
+        },
+        "approachOptions": {
+          "type": "array"
+        },
+        "openChristmasEve": {
+          "type": "boolean"
+        },
+        "openChristmasDay": {
+          "type": "boolean"
+        },
+        "communityTags": {
+          "type": "array"
+        },
+        "hostNote": {
+          "type": "string"
+        },
+        "carolersOverride": {
+          "type": "boolean"
+        },
+        "showcaseSeed": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when seeded or created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "ownerId",
+        "visibility",
+        "title",
+        "addressLabel",
+        "neighborhood",
+        "latitude",
+        "longitude",
+        "description",
+        "styleTag",
+        "listingCategory",
+        "admissionType",
+        "viewingHours",
+        "startHour24",
+        "endHour24",
+        "kidFriendly",
+        "walkThrough",
+        "activeTonight",
+        "photoPreset",
+        "cheerCount",
+        "showLocationPublicly",
+        "approachOptions",
+        "openChristmasEve",
+        "openChristmasDay",
+        "communityTags",
+        "showcaseSeed"
+      ]
     }
   },
   "firestore": {
+    "/showcase_displays/{displayId}": {
+      "schema": { "$ref": "#/entities/ShowcaseDisplay" },
+      "description": "Curated public holiday light displays managed in Firestore without code commits."
+    },
     "/displays/{displayId}": {
       "schema": { "$ref": "#/entities/LightDisplay" },
       "description": "Community Christmas light displays visible on the family map."

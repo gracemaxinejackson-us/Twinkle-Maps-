@@ -39,6 +39,78 @@ class TwinkleRepository(
     auth.currentUser?.uid
       ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
 
+  fun observeShowcaseDisplays(): Flow<List<LightDisplay>> = flow {
+    val path = "showcase_displays"
+    emitAll(
+      db.collection(path)
+        .snapshots()
+        .map { snapshot ->
+          snapshot.documents.mapNotNull { doc -> documentToShowcaseDisplay(doc) }
+        }
+        .catch { error ->
+          val firestoreError =
+            generateSequence(error) { it.cause }
+              .filterIsInstance<FirebaseFirestoreException>()
+              .firstOrNull()
+          if (firestoreError == null && error is CancellationException) throw error
+          val exceptionToLog = firestoreError ?: (error as? Exception)
+          if (exceptionToLog != null) {
+            handleFirestoreError(exceptionToLog, OperationType.LIST, path)
+          }
+          throw error
+        }
+    )
+  }
+
+  private fun documentToShowcaseDisplay(doc: DocumentSnapshot): LightDisplay? {
+    val title = doc.getString("title")?.takeIf { it.isNotBlank() } ?: return null
+    val lat = (doc.get("latitude") as? Number)?.toDouble() ?: return null
+    val lng = (doc.get("longitude") as? Number)?.toDouble() ?: return null
+    val approaches =
+      (doc.get("approachOptions") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+    val tags =
+      (doc.get("communityTags") as? List<*>)?.mapNotNull { it as? String } ?: emptyList()
+    return LightDisplay(
+      id = doc.id,
+      ownerId = doc.getString("ownerId") ?: "community_showcase",
+      visibility = doc.getString("visibility") ?: "PUBLIC",
+      title = title,
+      addressLabel = doc.getString("addressLabel") ?: "Public Location",
+      neighborhood = doc.getString("neighborhood") ?: "Neighborhood",
+      latitude = lat,
+      longitude = lng,
+      description = doc.getString("description") ?: "",
+      styleTag = doc.getString("styleTag") ?: "CLASSIC_WARM",
+      listingCategory = doc.getString("listingCategory") ?: "BIG_DISPLAY",
+      admissionType = doc.getString("admissionType") ?: "FREE",
+      ticketPriceLabel = doc.getString("ticketPriceLabel"),
+      bookingUrl = doc.getString("bookingUrl"),
+      radioFrequency = doc.getString("radioFrequency"),
+      viewingHours = doc.getString("viewingHours") ?: "5:30 PM – 10:00 PM",
+      startHour24 = (doc.get("startHour24") as? Number)?.toLong() ?: 17L,
+      endHour24 = (doc.get("endHour24") as? Number)?.toLong() ?: 22L,
+      kidFriendly = doc.getBoolean("kidFriendly") ?: true,
+      walkThrough = doc.getBoolean("walkThrough") ?: false,
+      activeTonight = doc.getBoolean("activeTonight") ?: true,
+      photoPreset = doc.getString("photoPreset") ?: "CLASSIC",
+      cheerCount = (doc.get("cheerCount") as? Number)?.toLong() ?: 0L,
+      whatToExpect = doc.getString("whatToExpect"),
+      parkingTip = doc.getString("parkingTip"),
+      showLocationPublicly = doc.getBoolean("showLocationPublicly") ?: true,
+      approachOptions = approaches,
+      openChristmasEve = doc.getBoolean("openChristmasEve") ?: false,
+      openChristmasDay = doc.getBoolean("openChristmasDay") ?: false,
+      communityTags = tags,
+      hostNote = doc.getString("hostNote"),
+      featuredRequested = doc.getBoolean("featuredRequested") ?: false,
+      carolersOverride = doc.getBoolean("carolersOverride"),
+      createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+      updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
+      showcaseSeed = doc.getBoolean("showcaseSeed") ?: true,
+      photoUrl = doc.getString("photoUrl"),
+    )
+  }
+
   fun observePublicDisplays(userId: String): Flow<List<LightDisplay>> = flow {
     require(userId.isNotBlank()) { "User ID must not be blank." }
     val path = "displays"

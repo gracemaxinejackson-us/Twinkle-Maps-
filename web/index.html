@@ -189,7 +189,7 @@
               &#128279; Share twinklemap.app
             </button>
             <button type="button" class="menu-item-btn" id="menuFeedbackBtn">
-              &#128172; Feedback / Fix a Bug
+              &#128172; Tell me what&apos;s broken
             </button>
             <button type="button" class="menu-item-btn" id="menuHelpBtn">
               &#10067; Guide &amp; Welcome Screen
@@ -696,7 +696,7 @@
               <label class="field-label">Approach Options</label>
               <label class="check-row"><input type="checkbox" class="approach-cb" value="VIEW_FROM_CAR" checked /> View from the car</label>
               <label class="check-row"><input type="checkbox" class="approach-cb" value="PARK_AND_WALK" /> Park and walk the display</label>
-              <label class="check-row" id="acceptingCarolersLabel"><input type="checkbox" class="approach-cb" id="acceptingCarolersCb" value="ACCEPTING_CAROLERS" /> Host opt-in: Accepting carolers &mdash; <em>"Groups with an adult, please."</em></label>
+              <label class="check-row" id="acceptingCarolersLabel"><input type="checkbox" class="approach-cb" id="acceptingCarolersCb" value="ACCEPTING_CAROLERS" /> Host opt-in: Accepting carolers / park &amp; walk &mdash; <em>"Groups with an adult, please."</em></label>
               <small id="carolerFormLockHint" class="muted hidden">Carolers is opt-in by the homeowner only (off for Drive-By Cheers).</small>
             </div>
 
@@ -847,6 +847,16 @@
         </div>
         <div class="modal-body">
           <div class="card subtle-card">
+            <strong>Live Map Directory</strong>
+            <p class="muted" id="helpLiveCountText">Loading displays...</p>
+          </div>
+          <div id="adminShowcaseSyncCard" class="card subtle-card hidden">
+            <span class="badge badge-gold">Admin Curated Sync</span>
+            <strong style="display:block;margin-top:6px;">Curated Pins &rarr; Firebase (showcase_displays)</strong>
+            <p class="muted" id="adminShowcaseStatusText">One-time import of bundled starter pins into Firestore. Safe to re-run (same doc IDs overwrite without duplicating).</p>
+            <button type="button" class="btn-gold" id="adminSeedShowcaseBtn">Import Starter Pins to Firebase</button>
+          </div>
+          <div class="card subtle-card">
             <strong>Add a House in 3 Taps</strong>
             <p class="muted">1. Tap <strong>&#128205; Drop a pin</strong> &amp; nudge it onto the house (use &#128752; Satellite to spot the roof).<br/>2. Tap <strong>&#128248; Add Photo or Video</strong> (camera or files).<br/>3. Tap <strong>Save this house &#10024;</strong>.</p>
           </div>
@@ -855,9 +865,9 @@
             <p class="muted">Your blue dot moves as you drive. Tap <strong>&#128205; My dot</strong> to follow you; drag the map anytime to look around. Within ~400 ft of a spot you'll get a sparkle alert.</p>
           </div>
           <div class="card subtle-card">
-            <strong>Feedback &amp; Location Fixes</strong>
-            <p class="muted">Spot a pin in the road or water, dark lights, or a GPS/map bug? Send quick feedback to help us fix it.</p>
-            <button type="button" class="btn-secondary" id="helpReportBugBtn">&#128172; Send Feedback / Fix a Bug</button>
+            <strong>Tell Me What&apos;s Broken</strong>
+            <p class="muted">Spot a pin in the road or water, dark lights, or a GPS/map bug? Send quick feedback right into Firebase.</p>
+            <button type="button" class="btn-secondary" id="helpReportBugBtn">&#128172; Tell me what&apos;s broken</button>
           </div>
           <div class="card subtle-card">
             <strong>Tip Jar</strong>
@@ -924,7 +934,6 @@
 
           <div class="btn-group">
             <button type="button" class="btn-gold" id="submitBugFixBtn">Submit Feedback &#10024;</button>
-            <button type="button" class="btn-secondary" id="bugGithubBtn">Also Post on GitHub</button>
           </div>
 
           <div id="recentFixesWrap" class="hidden">

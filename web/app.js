@@ -2,6 +2,7 @@ import { DEFAULT_CENTER, STARTER_DISPLAYS } from "./displays.js";
 import { FIREBASE_WEB_CONFIG, FIRESTORE_DATABASE_ID } from "./firebase-config.js";
 
 const APP_PUBLIC_URL = "https://twinklemap.app";
+const ADMIN_SHOWCASE_EMAIL = "gracemaxinejackson@gmail.com";
 
 const STORAGE_KEYS = {
   userDisplays: "twinkle_web_user_displays_v1",
@@ -199,6 +200,7 @@ const state = {
   cloudEnabled: false,
   user: null,
   localUserId: getOrCreateLocalUid(),
+  cloudShowcaseDisplays: [],
   cloudDisplays: [],
   userLocalDisplays: readJson(STORAGE_KEYS.userDisplays, []),
   favorites: new Set(readJson(STORAGE_KEYS.favorites, [])),
@@ -673,6 +675,29 @@ function acceptsCarolers(d) {
   return effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS") || effectiveCommunityTags(d).includes("CAROLERS_WELCOME");
 }
 
+function isPublicWalkThroughForCarolers(d) {
+  if (!d) return false;
+  if (d.listingCategory === "DRIVE_BY_CHEER" || d.listingCategory === "TICKETED_ATTRACTION") return false;
+  if (d.admissionType === "PAID" || d.isFree === false) return false;
+  const allowsWalkThrough = Boolean(d.walkThrough) || effectiveApproachOptions(d).includes("PARK_AND_WALK");
+  return allowsWalkThrough && (d.listingCategory === "BIG_DISPLAY" || d.listingCategory === "NEIGHBORHOOD_HOME");
+}
+
+function showsCarolersBadge(d, uid = viewerUid()) {
+  if (!isLocationPublic(d, uid)) return false;
+  if (d.listingCategory === "DRIVE_BY_CHEER") return false;
+  if (effectiveCarolersOverride(d) === false) return false;
+  return acceptsCarolers(d) || isPublicWalkThroughForCarolers(d);
+}
+
+function showsPinBell(d, uid = viewerUid()) {
+  if (!isLocationPublic(d, uid)) return false;
+  if (d.listingCategory === "DRIVE_BY_CHEER") return false;
+  const ov = effectiveCarolersOverride(d);
+  if (ov !== null) return ov;
+  return effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS");
+}
+
 function effectiveCheers(d) {
   if (!d) return 0;
   const isCloudDoc = !d.showcaseSeed && !String(d.id || "").startsWith("local_") && state.cloudEnabled;
@@ -755,6 +780,11 @@ let userLocMarker = null;
 let toastTimer = null;
 let livePulseTimer = null;
 let unsubscribePublicStream = null;
+let unsubscribeShowcaseStream = null;
+
+function isAdminUser() {
+  return Boolean(state.user?.email && state.user.email.toLowerCase() === ADMIN_SHOWCASE_EMAIL);
+}
 
 function pulseDisplays(ids) {
   if (!ids || !ids.length) return;
@@ -910,8 +940,13 @@ function displaySizeBadge(size) {
 function allDisplays() {
   const today = todayYmd();
   const byId = new Map();
+  // 1. Bundled STARTER_DISPLAYS as offline / first-load fallback
   STARTER_DISPLAYS.forEach((d) => byId.set(d.id, d));
+  // 2. Local unsynced user/host pins
   state.userLocalDisplays.forEach((d) => byId.set(d.id, d));
+  // 3. Firestore showcase_displays (curated, live-editable; wins over bundled STARTER_DISPLAYS)
+  state.cloudShowcaseDisplays.forEach((d) => byId.set(d.id, d));
+  // 4. Firestore user/host displays (wins over local pins)
   state.cloudDisplays.forEach((d) => byId.set(d.id, d));
   return Array.from(byId.values()).filter((d) => {
     if (state.blockedIds.has(d.id)) return false;
@@ -1390,7 +1425,7 @@ function renderMapOverlays() {
 
   visibleList.forEach((d) => {
     const stopNum = stopIdxMap.get(d.id);
-    const carolerBell = isLocationPublic(d, uid) && acceptsCarolers(d);
+    const carolerBell = showsPinBell(d, uid);
     const cheers = effectiveCheers(d);
     const tier = getCheerTier(cheers);
     const worthCount = effectiveWorthCount(d);
@@ -1916,6 +1951,7 @@ function renderDisplaysList() {
                 ${sizeInfo ? `<span class="badge ${sizeInfo.cls}">${escapeHtml(sizeInfo.text)}</span>` : ""}
                 ${eveDay ? `<span class="badge badge-muted">${eveDay}</span>` : ""}
                 ${d.radioFrequency ? `<span class="badge badge-gold">${escapeHtml(d.radioFrequency)}</span>` : ""}
+                ${showsCarolersBadge(d, uid) ? `<span class="badge badge-green">${acceptsCarolers(d) ? "&#128276; Accepting Carolers" : "&#128694; Walk-Through"}</span>` : ""}
               </div>
               <h3 class="card-title">${escapeHtml(d.title)}</h3>
               <p class="muted">${escapeHtml(d.neighborhood)} &bull; ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host"}</p>
@@ -2779,27 +2815,38 @@ function openDetailModal(id) {
     </div>
 
     ${
-      d.listingCategory !== "DRIVE_BY_CHEER"
+      canToggleCarol && d.listingCategory !== "DRIVE_BY_CHEER"
         ? `<div class="caroler-toggle-card">
             <div class="caroler-toggle-row">
               <div>
                 <strong>&#128276; Accepting Carolers</strong>
-                <div class="muted">${carolingNow ? "Groups with an adult, please." : "Off (hosts opt in only)"}</div>
+                <div class="muted">${carolingNow ? "Park &amp; walk welcome (or holiday treats!) • Groups with an adult, please." : "Off — toggle on if park &amp; walk or treats are welcome"}</div>
               </div>
-              <label class="toggle-row ${canToggleCarol ? "" : "disabled"}">
-                <input type="checkbox" id="modalCarolersToggle" ${carolingNow ? "checked" : ""} ${canToggleCarol ? "" : "disabled"} />
+              <label class="toggle-row">
+                <input type="checkbox" id="modalCarolersToggle" ${carolingNow ? "checked" : ""} />
                 <span>${carolingNow ? "On" : "Off"}</span>
               </label>
             </div>
             <small class="muted">${
               ownerFlag
                 ? "You're the homeowner — toggle accepting carolers anytime."
-                : onSiteFlag
-                  ? "Verified via live GPS at this exact location."
-                  : "Homes are never listed for carolers unless the host turns it on."
+                : "Verified via live GPS at this exact location."
             }</small>
           </div>`
-        : ""
+        : showsCarolersBadge(d, uid)
+          ? `<div class="caroler-toggle-card">
+              <div class="caroler-toggle-row">
+                <div>
+                  <strong>${carolingNow ? "&#128276; Accepting Carolers" : "&#128694; Open Walk-Through • Accepting Carolers"}</strong>
+                  <div class="muted">${
+                    carolingNow
+                      ? "Host opted in • Park &amp; walk friendly (groups with an adult, please)."
+                      : "Public walk-through display • Park &amp; walk friendly (groups with an adult, please)."
+                  }</div>
+                </div>
+              </div>
+            </div>`
+          : ""
     }
 
     ${tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
@@ -3121,14 +3168,14 @@ function updateCarolerFormLockState() {
     appCb.disabled = !unlocked;
     if (!unlocked) appCb.checked = false;
   }
-  appLabel?.classList.toggle("disabled", !unlocked);
+  appLabel?.classList.toggle("hidden", !unlocked);
   if (tagCb) {
     tagCb.disabled = !unlocked;
     if (!unlocked) tagCb.checked = false;
   }
-  tagLabel?.classList.toggle("disabled", !unlocked);
-  document.getElementById("carolerFormLockHint")?.classList.toggle("hidden", unlocked);
-  document.getElementById("carolerTagLockHint")?.classList.toggle("hidden", unlocked);
+  tagLabel?.classList.toggle("hidden", !unlocked);
+  document.getElementById("carolerFormLockHint")?.classList.add("hidden");
+  document.getElementById("carolerTagLockHint")?.classList.add("hidden");
 }
 
 function isEventCategoryValue(cat) {
@@ -3437,6 +3484,63 @@ function renderAll() {
   }
   if (document.getElementById("viewRoute").classList.contains("active")) renderRoutePlanner();
   if (document.getElementById("viewSaved").classList.contains("active")) renderSavedTab();
+  updateHelpStatsAndAdminUi();
+}
+
+function attachShowcaseSnapshotStream(db, fsMod) {
+  if (unsubscribeShowcaseStream) {
+    unsubscribeShowcaseStream();
+    unsubscribeShowcaseStream = null;
+  }
+  const q = fsMod.collection(db, "showcase_displays");
+  let initialized = false;
+  let prevById = new Map();
+
+  unsubscribeShowcaseStream = fsMod.onSnapshot(
+    q,
+    (snap) => {
+      const docs = snap.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          ...data,
+          id: docSnap.id,
+          showcaseSeed: data.showcaseSeed !== false,
+        };
+      });
+      const changedIds = [];
+      let addedTitle = null;
+
+      docs.forEach((docItem) => {
+        ensureCloudPhotoSubscription(docItem.id);
+        if (initialized) {
+          const prev = prevById.get(docItem.id);
+          if (!prev) {
+            changedIds.push(docItem.id);
+            if (!addedTitle) addedTitle = docItem.title;
+          } else if (
+            prev.title !== docItem.title ||
+            prev.latitude !== docItem.latitude ||
+            prev.longitude !== docItem.longitude ||
+            prev.activeTonight !== docItem.activeTonight
+          ) {
+            changedIds.push(docItem.id);
+          }
+        }
+      });
+
+      state.cloudShowcaseDisplays = docs;
+      prevById = new Map(docs.map((x) => [x.id, x]));
+      if (initialized && changedIds.length) {
+        pulseDisplays(changedIds);
+        if (addedTitle) showToast(`✨ Live curated pin: "${addedTitle}" updated on TwinkleMap!`);
+      }
+      initialized = true;
+      renderAll();
+    },
+    (err) => {
+      console.warn("Showcase displays stream using bundled fallback:", err?.code || err?.message);
+    }
+  );
 }
 
 function attachPublicSnapshotStream(db, fsMod) {
@@ -3721,15 +3825,43 @@ async function initOptionalFirebase() {
           updatedAt: fsMod.serverTimestamp(),
         });
       },
+      seedShowcaseDisplays: async (items) => {
+        const email = auth.currentUser?.email?.toLowerCase();
+        if (!auth.currentUser || email !== ADMIN_SHOWCASE_EMAIL) {
+          throw new Error("Admin sign-in required to import curated displays.");
+        }
+        const existingSnap = await fsMod.getDocs(fsMod.collection(db, "showcase_displays"));
+        const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+        const chunkSize = 400;
+        for (let i = 0; i < items.length; i += chunkSize) {
+          const slice = items.slice(i, i + chunkSize);
+          const batch = fsMod.writeBatch(db);
+          for (const item of slice) {
+            const ref = fsMod.doc(db, "showcase_displays", item.id);
+            const payload = {
+              ...item,
+              updatedAt: fsMod.serverTimestamp(),
+            };
+            if (!existingIds.has(item.id)) {
+              payload.createdAt = fsMod.serverTimestamp();
+            }
+            batch.set(ref, payload, { merge: true });
+          }
+          await batch.commit();
+        }
+        return items.length;
+      },
     };
 
-    // Attempt public live stream immediately so visitors see live pins if rules permit
+    // Start live curated showcase stream + community public stream immediately
+    attachShowcaseSnapshotStream(db, fsMod);
     attachPublicSnapshotStream(db, fsMod);
 
     authMod.onAuthStateChanged(auth, (user) => {
       state.user = user || null;
       document.getElementById("authBtnLabel").textContent = user ? (user.displayName?.split(" ")[0] || "Account") : "Google Sign-In";
       if (user) {
+        attachShowcaseSnapshotStream(db, fsMod);
         attachPublicSnapshotStream(db, fsMod);
         syncPendingLocalDisplays();
         syncPendingReports();
@@ -3763,7 +3895,60 @@ function handleTipJarClick(provider) {
   }
 }
 
+function updateHelpStatsAndAdminUi() {
+  const countEl = document.getElementById("helpLiveCountText");
+  if (countEl) {
+    const total = allDisplays().length;
+    const curatedLive = state.cloudShowcaseDisplays.length;
+    const communityLive = state.cloudDisplays.length;
+    if (curatedLive > 0) {
+      countEl.textContent = `${total} total displays live • ${curatedLive} curated in Firebase + ${communityLive} community spots.`;
+    } else {
+      countEl.textContent = `${total} total displays live • ${STARTER_DISPLAYS.length} bundled fallback spots + ${communityLive} community spots.`;
+    }
+  }
+  const adminCard = document.getElementById("adminShowcaseSyncCard");
+  if (adminCard) {
+    adminCard.classList.toggle("hidden", !isAdminUser());
+  }
+  const statusEl = document.getElementById("adminShowcaseStatusText");
+  if (statusEl && isAdminUser()) {
+    statusEl.textContent = state.cloudShowcaseDisplays.length
+      ? `${state.cloudShowcaseDisplays.length} curated pins currently live in Firestore showcase_displays. Re-running updates existing doc IDs without duplicating.`
+      : `Ready to import ${STARTER_DISPLAYS.length} bundled curated pins into Firestore showcase_displays (same doc IDs overwrite cleanly).`;
+  }
+}
+
+async function importStarterDisplaysToShowcase() {
+  if (!isAdminUser()) {
+    showToast("Sign in with the admin Google account first.");
+    return;
+  }
+  if (!state.cloudEnabled || !state.firebaseApi?.seedShowcaseDisplays) {
+    showToast("Firebase connection not ready yet.");
+    return;
+  }
+  const btn = document.getElementById("adminSeedShowcaseBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Importing ${STARTER_DISPLAYS.length} curated pins...`;
+  }
+  try {
+    const count = await state.firebaseApi.seedShowcaseDisplays(STARTER_DISPLAYS);
+    updateHelpStatsAndAdminUi();
+    showToast(`Synced ${count} curated displays to Firebase!`);
+  } catch (err) {
+    showToast(err?.message || "Could not import curated pins to Firebase.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Import Starter Pins to Firebase";
+    }
+  }
+}
+
 function openHelpModal() {
+  updateHelpStatsAndAdminUi();
   document.getElementById("helpModal")?.classList.remove("hidden");
 }
 
@@ -4031,32 +4216,10 @@ async function submitBugFixFeedback() {
   if (synced) {
     showToast("Thanks! Sent straight to TwinkleMap crew ✨");
   } else if (state.cloudEnabled) {
-    showToast("Feedback saved! Sign in to sync live, or tap Post on GitHub.");
+    showToast("Feedback saved on this device! Sign in with Google to sync straight to Firebase.");
   } else {
-    showToast("Feedback saved on this device! You can also post on GitHub.");
+    showToast("Feedback saved on this device!");
   }
-}
-
-function openGithubIssueForFeedback() {
-  const isService = state.bugFixMode === "SERVICE";
-  const targetId = isService ? "service_app" : document.getElementById("bugTargetSelect")?.value || state.bugTargetDisplayId;
-  const targetDisplay = isService ? null : allDisplays().find((x) => x.id === targetId);
-  const rawNote = (document.getElementById("bugDetailsInput")?.value || "").trim();
-  const title = isService
-    ? `[Service Feedback] ${state.bugSelectedReason}`
-    : `[Location Fix] ${targetDisplay?.title || "Pin"} — ${state.bugSelectedReason}`;
-  const bodyLines = [
-    `**Type:** ${isService ? "App / Service" : "Location Fix"}`,
-    targetDisplay ? `**Location:** ${targetDisplay.title} (${targetDisplay.addressLabel})` : null,
-    `**Issue:** ${state.bugSelectedReason}`,
-    state.bugSuggestedLatLng
-      ? `**Suggested Pin Coordinates:** ${state.bugSuggestedLatLng.lat.toFixed(5)}, ${state.bugSuggestedLatLng.lng.toFixed(5)}`
-      : null,
-    rawNote ? `**Details:** ${rawNote}` : null,
-    `**Context:** ${serviceDiagnosticTag()} • twinklemap.app`,
-  ].filter(Boolean);
-  const url = `https://github.com/gracemaxinejackson-us/Twinkle-Maps-/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(bodyLines.join("\n"))}`;
-  window.open(url, "_blank", "noopener");
 }
 
 // Move Pin Mode (Easy Drop, Full Form, and Post-Upload Pin Adjustment)
@@ -4725,7 +4888,7 @@ function wireEvents() {
     updateBugFixCoordSummary();
   });
   document.getElementById("submitBugFixBtn")?.addEventListener("click", submitBugFixFeedback);
-  document.getElementById("bugGithubBtn")?.addEventListener("click", openGithubIssueForFeedback);
+  document.getElementById("adminSeedShowcaseBtn")?.addEventListener("click", importStarterDisplaysToShowcase);
 
   // Three-line (☰) & Three-dot (⋮) Topbar Menus + Collapsible Filters Drawer
   const closeTopMenus = () => {

@@ -360,30 +360,74 @@ class TwinkleViewModel(
         )
     }
 
+  private val showcaseDisplaysState: StateFlow<List<LightDisplay>> =
+    repository
+      .observeShowcaseDisplays()
+      .catch { error ->
+        val firestoreError =
+          generateSequence(error) { it.cause }
+            .filterIsInstance<FirebaseFirestoreException>()
+            .firstOrNull()
+        if (firestoreError == null && error is CancellationException) throw error
+        Log.w(
+          TAG,
+          "Error observing showcase_displays; keeping bundled StarterDisplays fallback",
+          firestoreError ?: error,
+        )
+        emit(emptyList())
+      }
+      .stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+        initialValue = emptyList(),
+      )
+
   val allDisplays: StateFlow<List<LightDisplay>> =
     combine(
         publicDisplaysState,
         myDisplaysState,
+        showcaseDisplaysState,
         preferences.localPhotosMap,
         _showcaseCheerOffsets,
         preferences.carolersOverridesMap,
-      ) { pubState, myState, localPhotos, cheerOffsets, carolersOverrides ->
-        val firestoreDisplays =
-          ((pubState as? UiState.Success)?.data.orEmpty() +
-              (myState as? UiState.Success)?.data.orEmpty())
-            .distinctBy { it.id }
+      ) { args ->
+        @Suppress("UNCHECKED_CAST")
+        val pubState = args[0] as UiState<List<LightDisplay>>
+        @Suppress("UNCHECKED_CAST")
+        val myState = args[1] as UiState<List<LightDisplay>>
+        @Suppress("UNCHECKED_CAST")
+        val cloudShowcase = args[2] as List<LightDisplay>
+        @Suppress("UNCHECKED_CAST")
+        val localPhotos = args[3] as Map<String, String>
+        @Suppress("UNCHECKED_CAST")
+        val cheerOffsets = args[4] as Map<String, Long>
+        @Suppress("UNCHECKED_CAST")
+        val carolersOverrides = args[5] as Map<String, Boolean>
 
-        val starterWithCheers =
-          StarterDisplays.showcaseDisplays.map { seed ->
-            seed.copy(
-              cheerCount = seed.cheerCount + (cheerOffsets[seed.id] ?: 0L),
-              carolersOverride = carolersOverrides[seed.id] ?: seed.carolersOverride,
-            )
-          }
+        val curatedById = LinkedHashMap<String, LightDisplay>()
+        StarterDisplays.showcaseDisplays.forEach { curatedById[it.id] = it }
+        cloudShowcase.forEach { curatedById[it.id] = it }
 
-        (firestoreDisplays + starterWithCheers).map { display ->
-          val localUri = localPhotos[display.id]
-          if (localUri != null) display.copy(localPhotoUri = localUri) else display
+        val userDisplaysById = LinkedHashMap<String, LightDisplay>()
+        (pubState as? UiState.Success)?.data.orEmpty().forEach { userDisplaysById[it.id] = it }
+        (myState as? UiState.Success)?.data.orEmpty().forEach { userDisplaysById[it.id] = it }
+
+        val merged = LinkedHashMap<String, LightDisplay>()
+        userDisplaysById.values.forEach { merged[it.id] = it }
+        curatedById.values.forEach { merged.putIfAbsent(it.id, it) }
+
+        merged.values.map { display ->
+          val withShowcaseOps =
+            if (display.showcaseSeed) {
+              display.copy(
+                cheerCount = display.cheerCount + (cheerOffsets[display.id] ?: 0L),
+                carolersOverride = carolersOverrides[display.id] ?: display.carolersOverride,
+              )
+            } else {
+              display
+            }
+          val localUri = localPhotos[withShowcaseOps.id]
+          if (localUri != null) withShowcaseOps.copy(localPhotoUri = localUri) else withShowcaseOps
         }
       }
       .stateIn(

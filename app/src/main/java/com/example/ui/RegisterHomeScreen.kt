@@ -820,15 +820,15 @@ fun RegisterHomeScreen(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
           )
-          ApproachOption.entries.forEach { option ->
+          ApproachOption.entries
+            .filter { it != ApproachOption.ACCEPTING_CAROLERS || canToggleCarolersInForm }
+            .forEach { option ->
             val checked = option in draft.approachOptions
-            val optionEnabled = option != ApproachOption.ACCEPTING_CAROLERS || canToggleCarolersInForm
             Row(
               modifier =
                 Modifier.fillMaxWidth()
-                  .alpha(if (optionEnabled) 1f else 0.55f)
                   .clip(RoundedCornerShape(10.dp))
-                  .clickable(enabled = optionEnabled) {
+                  .clickable {
                     viewModel.updateHomeDraft { current ->
                       val next = current.approachOptions.toMutableSet()
                       if (option in next) next.remove(option) else next.add(option)
@@ -840,9 +840,7 @@ fun RegisterHomeScreen(
             ) {
               Checkbox(
                 checked = checked,
-                enabled = optionEnabled,
                 onCheckedChange = { isChecked ->
-                  if (!optionEnabled) return@Checkbox
                   viewModel.updateHomeDraft { current ->
                     val next = current.approachOptions.toMutableSet()
                     if (isChecked) next.add(option) else next.remove(option)
@@ -874,27 +872,9 @@ fun RegisterHomeScreen(
               }
             }
           }
-          if (!canToggleCarolersInForm) {
-            Text(
-              text =
-                "Accepting carolers can only be toggled by the homeowner or someone verified via live GPS at the exact location (within 75m).",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            OutlinedButton(
-              onClick = verifyExactGpsForForm,
-              enabled = !isGeocoding,
-              shape = RoundedCornerShape(12.dp),
-              modifier = Modifier.fillMaxWidth().height(44.dp).testTag("verify_caroler_gps_btn"),
-            ) {
-              Icon(Icons.Default.MyLocation, contentDescription = null, modifier = Modifier.size(16.dp))
-              Spacer(modifier = Modifier.width(6.dp))
-              Text("Verify My GPS Here")
-            }
-          }
           if (ApproachOption.ACCEPTING_CAROLERS in draft.approachOptions) {
             Text(
-              text = "Shown on listing & bell pin: \"Groups with an adult, please.\"",
+              text = "Shown on listing & bell pin: Park & walk / treats welcome (\"Groups with an adult, please.\")",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.primary,
             )
@@ -945,15 +925,15 @@ fun RegisterHomeScreen(
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.primary,
           )
-          CommunityTag.entries.forEach { tag ->
+          CommunityTag.entries
+            .filter { it != CommunityTag.CAROLERS_WELCOME || canToggleCarolersInForm }
+            .forEach { tag ->
             val checked = tag in draft.communityTags
-            val tagEnabled = tag != CommunityTag.CAROLERS_WELCOME || canToggleCarolersInForm
             Row(
               modifier =
                 Modifier.fillMaxWidth()
-                  .alpha(if (tagEnabled) 1f else 0.55f)
                   .clip(RoundedCornerShape(10.dp))
-                  .clickable(enabled = tagEnabled) {
+                  .clickable {
                     viewModel.updateHomeDraft { current ->
                       val next = current.communityTags.toMutableSet()
                       if (tag in next) next.remove(tag) else next.add(tag)
@@ -965,9 +945,7 @@ fun RegisterHomeScreen(
             ) {
               Checkbox(
                 checked = checked,
-                enabled = tagEnabled,
                 onCheckedChange = { isChecked ->
-                  if (!tagEnabled) return@Checkbox
                   viewModel.updateHomeDraft { current ->
                     val next = current.communityTags.toMutableSet()
                     if (isChecked) next.add(tag) else next.remove(tag)
@@ -978,14 +956,6 @@ fun RegisterHomeScreen(
               Spacer(modifier = Modifier.width(6.dp))
               Text(text = tag.label, style = MaterialTheme.typography.bodyMedium)
             }
-          }
-          if (!canToggleCarolersInForm) {
-            Text(
-              text =
-                "Carolers Welcome is locked for Drive-By Cheers unless verified via live GPS at the exact spot.",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
           }
           Spacer(modifier = Modifier.height(4.dp))
           Text(

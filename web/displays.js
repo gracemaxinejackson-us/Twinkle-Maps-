@@ -42,10 +42,10 @@ export const STARTER_DISPLAYS = [
     isFree: true,
     eventUrl: "https://downtownjacksonville.org",
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -82,10 +82,10 @@ export const STARTER_DISPLAYS = [
     isFree: false,
     eventUrl: "https://www.jacksonvillearboretum.org",
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -122,10 +122,10 @@ export const STARTER_DISPLAYS = [
     isFree: true,
     eventUrl: "https://www.deckthechairs.org",
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -155,10 +155,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 198,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -196,10 +196,10 @@ export const STARTER_DISPLAYS = [
     isFree: false,
     eventUrl: "https://www.jacksonvillezoo.org",
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -265,10 +265,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/73/San_Marco_3_%28Jacksonville%2C_Florida%29.jpg/960px-San_Marco_3_%28Jacksonville%2C_Florida%29.jpg",
     cheerCount: 175,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -298,10 +298,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 163,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -399,10 +399,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 319,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -435,10 +435,10 @@ export const STARTER_DISPLAYS = [
     listingType: "residential",
     displaySize: "GRISWOLD",
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -501,10 +501,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 231,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -534,10 +534,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 187,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["PANTRY_STOCKED", "CAROLERS_WELCOME"],
+    communityTags: ["PANTRY_STOCKED"],
     showcaseSeed: true
   },
   {
@@ -600,10 +600,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 176,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["LITTLE_FREE_LIBRARY", "CAROLERS_WELCOME"],
+    communityTags: ["LITTLE_FREE_LIBRARY"],
     showcaseSeed: true
   },
   {
@@ -700,10 +700,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/54/MemParkJaxShade.jpg/960px-MemParkJaxShade.jpg",
     cheerCount: 249,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -734,10 +734,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e0/FFountainJax2011.jpg/960px-FFountainJax2011.jpg",
     cheerCount: 228,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -767,10 +767,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 465,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -801,10 +801,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/eb/Wreath_above_SoundLion_%2822883376367%29.jpg/960px-Wreath_above_SoundLion_%2822883376367%29.jpg",
     cheerCount: 584,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -835,10 +835,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Christmas_tree_in_Lake_Eola_park.jpg/960px-Christmas_tree_in_Lake_Eola_park.jpg",
     cheerCount: 312,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -868,10 +868,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 279,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -902,10 +902,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/Sandi_Tree_in_Blue.jpg/960px-Sandi_Tree_in_Blue.jpg",
     cheerCount: 304,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -935,10 +935,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 291,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -969,10 +969,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/32/2011_Rockefeller_Center_Christmas_tree_Manhattan_NYC.jpg/960px-2011_Rockefeller_Center_Christmas_tree_Manhattan_NYC.jpg",
     cheerCount: 890,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1037,10 +1037,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/National-Christmas-Tree-lighting-25.jpg/960px-National-Christmas-Tree-lighting-25.jpg",
     cheerCount: 520,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1071,10 +1071,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Millennium_Park_December_2017_5_%28Christmas_tree%29.jpg/960px-Millennium_Park_December_2017_5_%28Christmas_tree%29.jpg",
     cheerCount: 475,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1105,10 +1105,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/c/c6/2010_Boston_Halifax_Christmas_tree_on_Boston_Common_USA_5273771973.jpg",
     cheerCount: 382,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1139,10 +1139,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Christmas_Tree_at_Philadelphia_City_Hall.jpg/960px-Christmas_Tree_at_Philadelphia_City_Hall.jpg",
     cheerCount: 356,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1173,10 +1173,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/03/Christmas_Tree_at_the_Grove_%284159122936%29.jpg/960px-Christmas_Tree_at_the_Grove_%284159122936%29.jpg",
     cheerCount: 498,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1207,10 +1207,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/Union_Square%2C_San_Francisco_December_2016.jpg/960px-Union_Square%2C_San_Francisco_December_2016.jpg",
     cheerCount: 418,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1241,10 +1241,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Denver_City_County_Building.JPG/960px-Denver_City_County_Building.JPG",
     cheerCount: 347,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1274,10 +1274,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 461,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -1308,10 +1308,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Trail_of_Lights_Austin.jpg/960px-Trail_of_Lights_Austin.jpg",
     cheerCount: 395,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1341,10 +1341,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 329,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1375,10 +1375,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Downtown_Helen%2C_Georgia_in_December_2025.jpg/960px-Downtown_Helen%2C_Georgia_in_December_2025.jpg",
     cheerCount: 542,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["LOCAL_GOODS", "CAROLERS_WELCOME"],
+    communityTags: ["LOCAL_GOODS"],
     showcaseSeed: true
   },
   {
@@ -1409,10 +1409,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Dahlonega_Gold_Museum_Historic_Site.jpg/960px-Dahlonega_Gold_Museum_Historic_Site.jpg",
     cheerCount: 388,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1442,10 +1442,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 415,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1475,10 +1475,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 672,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1509,10 +1509,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5d/Marietta_Square%2C_Marietta%2C_GA%2C_US_%2808%29.jpg/960px-Marietta_Square%2C_Marietta%2C_GA%2C_US_%2808%29.jpg",
     cheerCount: 319,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1542,10 +1542,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 294,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1575,10 +1575,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 715,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -1608,10 +1608,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 589,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1641,10 +1641,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 602,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1675,10 +1675,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0c/Pigeon_Forge%2C_TN_2016.03.27_%2824%29.jpg/960px-Pigeon_Forge%2C_TN_2016.03.27_%2824%29.jpg",
     cheerCount: 528,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1743,10 +1743,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Charleston_marion_square2.jpg/960px-Charleston_marion_square2.jpg",
     cheerCount: 341,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1777,10 +1777,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Gaylord_Opryland_Cascades_Atrium_2003.JPG/960px-Gaylord_Opryland_Cascades_Atrium_2003.JPG",
     cheerCount: 618,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1810,10 +1810,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 365,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1844,10 +1844,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/San_Antonio_Riverwalk_at_Night_with_Christmas_Lights_%282014-12-12_23.25.35_by_Nan_Palmero%29.jpg/960px-San_Antonio_Riverwalk_at_Night_with_Christmas_Lights_%282014-12-12_23.25.35_by_Nan_Palmero%29.jpg",
     cheerCount: 591,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1878,10 +1878,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/57/Bellagio_-_Conservatory_-_Winter_2010.jpg/960px-Bellagio_-_Conservatory_-_Winter_2010.jpg",
     cheerCount: 684,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1912,10 +1912,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Salt_Lake_temple_square_Christmas_lights.jpg/960px-Salt_Lake_temple_square_Christmas_lights.jpg",
     cheerCount: 507,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1946,10 +1946,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b9/December_25%2C_2016_-_Christmas_Lights_in_the_Roosevelt_Hotel_New_Orleans_02.jpg/960px-December_25%2C_2016_-_Christmas_Lights_in_the_Roosevelt_Hotel_New_Orleans_02.jpg",
     cheerCount: 432,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1980,10 +1980,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Toronto_Nathan_Phillips_Square_Christmas_tree_%2816723695225%29.jpg/960px-Toronto_Nathan_Phillips_Square_Christmas_tree_%2816723695225%29.jpg",
     cheerCount: 540,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2013,10 +2013,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 315,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2047,10 +2047,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Winter_festival_of_lights_sign.jpg/960px-Winter_festival_of_lights_sign.jpg",
     cheerCount: 672,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2081,10 +2081,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Colline_du_parlement_-_lumi%C3%A8res_de_Noel_%282193700745%29.jpg/960px-Colline_du_parlement_-_lumi%C3%A8res_de_Noel_%282193700745%29.jpg",
     cheerCount: 445,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2115,10 +2115,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/0/08/LondonOntarioBandShell.jpg",
     cheerCount: 290,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2149,10 +2149,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/7/75/Jackson_Park%2C_Windsor%2C_Ontario_%284546299081%29.jpg",
     cheerCount: 378,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2183,10 +2183,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bb/Spencer_Smith_Park_Beach_2024.jpg/960px-Spencer_Smith_Park_Beach_2024.jpg",
     cheerCount: 264,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2217,10 +2217,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4d/Kingston_City_Hall_%28NHSC_chart%29.jpg/960px-Kingston_City_Hall_%28NHSC_chart%29.jpg",
     cheerCount: 211,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2251,10 +2251,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/77/Intersection_articul%C3%A9e._Architecture_relationnelle_18%2C_Rafael_Lozano-Hemmer%2C_2011.jpg/960px-Intersection_articul%C3%A9e._Architecture_relationnelle_18%2C_Rafael_Lozano-Hemmer%2C_2011.jpg",
     cheerCount: 418,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2284,10 +2284,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 489,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2318,10 +2318,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/St_Paul%27s_Hospital_Lights_of_Hope_%284217717874%29.jpg/960px-St_Paul%27s_Hospital_Lights_of_Hope_%284217717874%29.jpg",
     cheerCount: 395,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2351,10 +2351,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 412,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2422,10 +2422,10 @@ export const STARTER_DISPLAYS = [
     listingType: "residential",
     displaySize: "GRISWOLD",
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2455,10 +2455,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2488,10 +2488,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2521,10 +2521,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -2554,10 +2554,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2587,10 +2587,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2620,10 +2620,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2653,10 +2653,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3316,10 +3316,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3349,10 +3349,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3383,10 +3383,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d8/Cinderella_Castle_with_holiday_lights.jpg/960px-Cinderella_Castle_with_holiday_lights.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3417,10 +3417,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Universal_Orlando_Resort.jpg/960px-Universal_Orlando_Resort.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3451,10 +3451,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/SeaWorld_Orlando_001.jpg/960px-SeaWorld_Orlando_001.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3484,10 +3484,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3518,10 +3518,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/34/Edge-of-africa-giraffes.jpg/960px-Edge-of-africa-giraffes.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3552,10 +3552,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7f/Lowry_Park_Zoo_Sign_in_Tampa.jpg/960px-Lowry_Park_Zoo_Sign_in_Tampa.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3586,10 +3586,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/Palm_Beach_Zoo_2009.jpg/960px-Palm_Beach_Zoo_2009.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3620,10 +3620,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/1/16/ZooMiamiAugust2010.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3654,10 +3654,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Bailey_Palm_Glade_%285752321428%29.jpg/960px-Bailey_Palm_Glade_%285752321428%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3687,10 +3687,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3720,10 +3720,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3754,10 +3754,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Frozen_Water_Wheel_%2859331550%29.jpeg/960px-Frozen_Water_Wheel_%2859331550%29.jpeg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3788,10 +3788,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/WTN_PeepHoles_082.JPG/960px-WTN_PeepHoles_082.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3822,10 +3822,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c2/Euphorbia_pulcherrima_%27Christmas_Beauty_Marble%27%2C_Longwood_Gardens_2024_01.jpg/960px-Euphorbia_pulcherrima_%27Christmas_Beauty_Marble%27%2C_Longwood_Gardens_2024_01.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3856,10 +3856,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/83/Lincoln_Park_Zoo_Lights_%288285736027%29.jpg/960px-Lincoln_Park_Zoo_Lights_%288285736027%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3890,10 +3890,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Chicago_Botanic_Garden_-_Zig_Zag_Bridge.jpg/960px-Chicago_Botanic_Garden_-_Zig_Zag_Bridge.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3923,10 +3923,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3957,10 +3957,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Denver_Botanic_Gardens_-_DSC00905.JPG/960px-Denver_Botanic_Gardens_-_DSC00905.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3991,10 +3991,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Trail_of_Lights_Austin.jpg/960px-Trail_of_Lights_Austin.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4025,10 +4025,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Entrance_to_Sea_World%2C_San_Antonio%2C_Texas%2C_June_4%2C_2007.JPG/960px-Entrance_to_Sea_World%2C_San_Antonio%2C_Texas%2C_June_4%2C_2007.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4059,10 +4059,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/LAzoo.jpg/960px-LAzoo.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4093,10 +4093,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/23/Sleeping_Beauty_Castle_Holiday_Disneyland.jpg/960px-Sleeping_Beauty_Castle_Holiday_Disneyland.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4127,10 +4127,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4a/The_Embarcadero%2C_San_Francisco.jpg/960px-The_Embarcadero%2C_San_Francisco.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4160,10 +4160,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4194,10 +4194,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Thanksgiving_Point_tower_%2832595068228%29.jpg/960px-Thanksgiving_Point_tower_%2832595068228%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4228,10 +4228,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/51/City_Park_Railroad_during_Celebration_in_the_Oaks%2C_New_Orleans%2C_LA.jpg/960px-City_Park_Railroad_during_Celebration_in_the_Oaks%2C_New_Orleans%2C_LA.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4262,10 +4262,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/National_Zoological_Park_Zoolights.jpg/960px-National_Zoological_Park_Zoolights.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4296,10 +4296,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/de/Woodland_Park_Zoo_Entrance.JPG/960px-Woodland_Park_Zoo_Entrance.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4330,10 +4330,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Bronx_Zoo_001.jpg/960px-Bronx_Zoo_001.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4364,10 +4364,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Bradley_Estate_P1090535.jpg/960px-Bradley_Estate_P1090535.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4397,10 +4397,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4431,10 +4431,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Distillery_District_Christmas_Market_%285257526487%29.jpg/960px-Distillery_District_Christmas_Market_%285257526487%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4465,10 +4465,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3a/Casa_Loma_%2823170005321%29.jpg/960px-Casa_Loma_%2823170005321%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4499,10 +4499,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Calgary_Zoo_-_Zoolights_-_Gift_Shop.jpg/960px-Calgary_Zoo_-_Zoolights_-_Gift_Shop.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4533,10 +4533,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Festival_of_Lights_%2816077130895%29.jpg/960px-Festival_of_Lights_%2816077130895%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4566,10 +4566,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -4599,10 +4599,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4632,10 +4632,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4665,10 +4665,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4698,10 +4698,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["LOCAL_GOODS", "CAROLERS_WELCOME"],
+    communityTags: ["LOCAL_GOODS"],
     showcaseSeed: true
   },
   {
@@ -4731,10 +4731,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4764,10 +4764,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4798,10 +4798,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a0/Ouray%2C_Colorado.JPG/960px-Ouray%2C_Colorado.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -4831,10 +4831,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4865,10 +4865,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Breckenridge_Main_Street.jpg/960px-Breckenridge_Main_Street.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -4899,10 +4899,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/IN_THE_VILLAGE_-_NARA_-_554270_by_Ron_Hoffman_at_Vail%2C_Eagle_County%2C_Colorado%2C_reprocessed_DXO.jpg/960px-IN_THE_VILLAGE_-_NARA_-_554270_by_Ron_Hoffman_at_Vail%2C_Eagle_County%2C_Colorado%2C_reprocessed_DXO.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4932,10 +4932,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4966,10 +4966,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/7/7c/Downtown_of_Aspen%2C_Colorado.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -4999,10 +4999,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5033,10 +5033,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/48/Telluride_Colorado.jpg/960px-Telluride_Colorado.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5067,10 +5067,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/7/7e/DurangoSilverton1.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5101,10 +5101,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Georgetown%2C_Colorado_from_Interstate_70.jpg/960px-Georgetown%2C_Colorado_from_Interstate_70.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5134,10 +5134,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5168,10 +5168,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Front_St._Leavenworth%2C_WA_at_night_%28panorama%29.jpg/960px-Front_St._Leavenworth%2C_WA_at_night_%28panorama%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5202,10 +5202,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cb/Park_City_overview.jpg/960px-Park_City_overview.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5235,10 +5235,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5268,10 +5268,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5301,10 +5301,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5335,10 +5335,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/61/Solvang%2C_CA_%282025%29.jpg/960px-Solvang%2C_CA_%282025%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5368,10 +5368,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5401,10 +5401,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5434,10 +5434,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5467,10 +5467,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5501,10 +5501,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/95/Grand_Canyon_Railway_No._4128_-_March_2023.jpg/960px-Grand_Canyon_Railway_No._4128_-_March_2023.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5534,10 +5534,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5568,10 +5568,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e8/Downtown_Jackson_Wyoming_USA.JPG/960px-Downtown_Jackson_Wyoming_USA.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5602,10 +5602,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/da/Baldmountainid.jpg/960px-Baldmountainid.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5636,10 +5636,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/commons/0/06/Bald-Mountain-Sun-Valley-Rd.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5670,10 +5670,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b3/Blowing_Rock_Town_Hall_2.jpg/960px-Blowing_Rock_Town_Hall_2.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5703,10 +5703,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5736,10 +5736,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5770,10 +5770,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Senator_Bill_Cassidy_in_Natchitoches_Christmas_Parade_2022.jpg/960px-Senator_Bill_Cassidy_in_Natchitoches_Christmas_Parade_2022.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5803,10 +5803,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5836,10 +5836,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5869,10 +5869,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5903,10 +5903,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fb/Downtown_Grapevine_Wiki_%281_of_1%29.jpg/960px-Downtown_Grapevine_Wiki_%281_of_1%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -5936,10 +5936,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5970,10 +5970,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Silver_Dollar_City_%2822854131313%29.jpg/960px-Silver_Dollar_City_%2822854131313%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6003,10 +6003,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6037,10 +6037,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b7/Steel_Stacks%2C_Bethlehem_Pennsylvania_%286530779885%29.jpg/960px-Steel_Stacks%2C_Bethlehem_Pennsylvania_%286530779885%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6070,10 +6070,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6104,10 +6104,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://upload.wikimedia.org/wikipedia/en/9/9d/Santa_claus%2C_in.JPG",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6137,10 +6137,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6171,10 +6171,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Nativity_scene_and_displays_at_Bronner%27s_Christmas_Wonderland.jpg/960px-Nativity_scene_and_displays_at_Bronner%27s_Christmas_Wonderland.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -6204,10 +6204,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6238,10 +6238,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/Woodstock_foliage1920.jpg/960px-Woodstock_foliage1920.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6271,10 +6271,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6305,10 +6305,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Bar_Harbor%2C_ME.jpg/960px-Bar_Harbor%2C_ME.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6338,10 +6338,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6372,10 +6372,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d2/Breakers_01.jpg/960px-Breakers_01.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6406,10 +6406,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/Newport_Rhode_Island_Aerial_View.jpg/960px-Newport_Rhode_Island_Aerial_View.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6439,10 +6439,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6472,10 +6472,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6505,10 +6505,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6538,10 +6538,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6571,10 +6571,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["LOCAL_GOODS", "CAROLERS_WELCOME"],
+    communityTags: ["LOCAL_GOODS"],
     showcaseSeed: true
   },
   {
@@ -6604,10 +6604,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "MUSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6637,10 +6637,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6670,10 +6670,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["VIEW_FROM_CAR", "ACCEPTING_CAROLERS"],
+    approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "CAROLERS_WELCOME"],
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
     showcaseSeed: true
   },
   {
@@ -6703,10 +6703,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6737,10 +6737,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c9/2019_Capitol_Christmas_tree_lighting_02.jpg/960px-2019_Capitol_Christmas_tree_lighting_02.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6770,10 +6770,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6804,10 +6804,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Nashville_from_Cumberland_River_September_2026_005.jpg/960px-Nashville_from_Cumberland_River_September_2026_005.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6838,10 +6838,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Detroit_December_2018_04_%28Campus_Martius_Park%29.jpg/960px-Detroit_December_2018_04_%28Campus_Martius_Park%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6872,10 +6872,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Cleveland_Public_Square_Christmas_Tree_%288253214329%29.jpg/960px-Cleveland_Public_Square_Christmas_Tree_%288253214329%29.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6906,10 +6906,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Pittsburgh_City-County_Building_in_2016.jpg/960px-Pittsburgh_City-County_Building_in_2016.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6939,10 +6939,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6973,10 +6973,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2b/Kiener_Plaza_from_the_Arch_2018.jpg/960px-Kiener_Plaza_from_the_Arch_2018.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7007,10 +7007,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Crown_Center_3_Kansas_City_MO.jpg/960px-Crown_Center_3_Kansas_City_MO.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7041,10 +7041,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/Fountain-Peavey_Plaza-Minneapolis-20050927.jpg/960px-Fountain-Peavey_Plaza-Minneapolis-20050927.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7075,10 +7075,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Pioneer_Courthouse_Square_with_Christmas_tree_2011.jpg/960px-Pioneer_Courthouse_Square_with_Christmas_tree_2011.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7108,10 +7108,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7142,10 +7142,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/01/City_Hall%2C_Savannah_GA%2C_South_view_20160705_1.jpg/960px-City_Hall%2C_Savannah_GA%2C_South_view_20160705_1.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7175,10 +7175,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7209,10 +7209,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/KWP_East_Side.jpg/960px-KWP_East_Side.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7242,10 +7242,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7275,10 +7275,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7308,10 +7308,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7342,10 +7342,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Piedmont_Park%E2%80%99s_Lake_Clara_Meer_with_Midtown_Atlanta_skyline_%282024%29-104A8428.jpg/960px-Piedmont_Park%E2%80%99s_Lake_Clara_Meer_with_Midtown_Atlanta_skyline_%282024%29-104A8428.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7376,10 +7376,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/Los_Angeles%2C_California_%28September_8%2C_2022%29_-_144.jpg/960px-Los_Angeles%2C_California_%28September_8%2C_2022%29_-_144.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7410,10 +7410,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/81/Pershing_Square%2C_LA%2C_CA%2C_jjron_22.03.2012.jpg/960px-Pershing_Square%2C_LA%2C_CA%2C_jjron_22.03.2012.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7444,10 +7444,10 @@ export const STARTER_DISPLAYS = [
     photoUrl: "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Circle_of_Lights_2011_-_2012.jpg/960px-Circle_of_Lights_2011_-_2012.jpg",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7477,10 +7477,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "WONDERLAND",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -7510,10 +7510,10 @@ export const STARTER_DISPLAYS = [
     photoPreset: "CLASSIC",
     cheerCount: 0,
     showLocationPublicly: true,
-    approachOptions: ["PARK_AND_WALK", "ACCEPTING_CAROLERS"],
+    approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: false,
-    communityTags: ["CAROLERS_WELCOME"],
+    communityTags: [],
     showcaseSeed: true
   }
 ].map((d) => ({

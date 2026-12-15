@@ -294,8 +294,28 @@ data class LightDisplay(
       ?: (ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
         CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags())
 
+  fun isPublicWalkThroughForCarolers(): Boolean {
+    val cat = resolvedCategory
+    if (cat == ListingCategory.DRIVE_BY_CHEER || cat == ListingCategory.TICKETED_ATTRACTION) {
+      return false
+    }
+    if (resolvedAdmission == AdmissionType.PAID) return false
+    val allowsWalkThrough =
+      walkThrough || ApproachOption.PARK_AND_WALK in resolvedApproachOptions()
+    return allowsWalkThrough &&
+      (cat == ListingCategory.BIG_DISPLAY || cat == ListingCategory.NEIGHBORHOOD_HOME)
+  }
+
+  fun showsCarolersBadgeFor(viewerId: String): Boolean {
+    if (!isLocationPublicFor(viewerId)) return false
+    if (resolvedCategory == ListingCategory.DRIVE_BY_CHEER) return false
+    if (carolersOverride == false) return false
+    return acceptsCarolers() || isPublicWalkThroughForCarolers()
+  }
+
   fun showsPinBellFor(viewerId: String): Boolean =
     isLocationPublicFor(viewerId) &&
+      resolvedCategory != ListingCategory.DRIVE_BY_CHEER &&
       (carolersOverride ?: (ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions()))
 
   @get:Exclude

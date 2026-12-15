@@ -369,10 +369,14 @@ fun DisplayCard(
           if (display.openChristmasDay) {
             FeaturePill(icon = null, text = "🎄 Christmas Day")
           }
-          if (locationPublic && display.acceptsCarolers()) {
+          if (display.showsCarolersBadgeFor(currentUserId)) {
             FeaturePill(
-              icon = Icons.Default.NotificationsActive,
-              text = "Accepting carolers (with adult)",
+              icon =
+                if (display.acceptsCarolers()) Icons.Default.NotificationsActive
+                else Icons.AutoMirrored.Filled.DirectionsWalk,
+              text =
+                if (display.acceptsCarolers()) "Accepting carolers (with adult)"
+                else "Walk-through • Carolers welcome",
             )
           }
           display.effectiveCommunityTags().forEach { tag ->
@@ -1087,90 +1091,113 @@ fun DisplayDetailSheetContent(
             }
           }
 
-          Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Column(
-              modifier = Modifier.padding(12.dp),
-              verticalArrangement = Arrangement.spacedBy(8.dp),
+          val showCarolersToggleCard =
+            canToggleCarolers && display.resolvedCategory != com.example.model.ListingCategory.DRIVE_BY_CHEER
+          val showPublicCarolersBanner =
+            !showCarolersToggleCard && display.showsCarolersBadgeFor(currentUserId)
+
+          if (showCarolersToggleCard) {
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+              modifier = Modifier.fillMaxWidth(),
             ) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+              Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
               ) {
                 Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
-                  modifier = Modifier.weight(1f).padding(end = 8.dp),
                 ) {
-                  Icon(
-                    imageVector = Icons.Default.NotificationsActive,
-                    contentDescription = null,
-                    tint =
-                      if (currentlyAcceptingCarolers) MaterialTheme.colorScheme.primary
-                      else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
-                  )
-                  Spacer(modifier = Modifier.width(8.dp))
-                  Column {
-                    Text(
-                      text = "Accepting Carolers",
-                      style = MaterialTheme.typography.labelLarge,
-                      fontWeight = FontWeight.SemiBold,
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Default.NotificationsActive,
+                      contentDescription = null,
+                      tint =
+                        if (currentlyAcceptingCarolers) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(18.dp),
                     )
-                    Text(
-                      text =
-                        if (currentlyAcceptingCarolers) "Groups with an adult, please."
-                        else "Not currently flagged for caroling",
-                      style = MaterialTheme.typography.labelSmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                      Text(
+                        text = "Accepting Carolers",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                      )
+                      Text(
+                        text =
+                          if (currentlyAcceptingCarolers) {
+                            "Park & walk welcome (or holiday treats!) • Groups with an adult, please."
+                          } else {
+                            "Off — toggle on if park & walk or treats are welcome"
+                          },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      )
+                    }
                   }
+                  Switch(
+                    checked = currentlyAcceptingCarolers,
+                    enabled = true,
+                    onCheckedChange = { checked -> onToggleCarolers(checked) },
+                    modifier = Modifier.testTag("detail_carolers_switch"),
+                  )
                 }
-                Switch(
-                  checked = currentlyAcceptingCarolers,
-                  enabled = canToggleCarolers,
-                  onCheckedChange = { checked -> onToggleCarolers(checked) },
-                  modifier = Modifier.testTag("detail_carolers_switch"),
+
+                Text(
+                  text =
+                    if (isHomeOwner) "You're the homeowner — toggle accepting carolers anytime."
+                    else "Verified via live GPS at this location — you can toggle accepting carolers.",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.secondary,
                 )
               }
-
-              Text(
-                text =
-                  when {
-                    isHomeOwner ->
-                      "You're the homeowner — toggle accepting carolers anytime."
-                    isOnSiteForCarolers ->
-                      "Verified via live GPS at this location — you can toggle accepting carolers."
-                    else ->
-                      "Locked: only the homeowner or someone at the exact location (within 75m via live GPS) can toggle accepting carolers."
-                  },
-                style = MaterialTheme.typography.labelSmall,
-                color =
-                  if (canToggleCarolers) MaterialTheme.colorScheme.secondary
-                  else MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-
-              if (!canToggleCarolers) {
-                FilledTonalButton(
-                  onClick = onVerifyExactLocation,
-                  enabled = !isVerifyingLocation,
-                  shape = RoundedCornerShape(10.dp),
-                  modifier = Modifier.fillMaxWidth().height(42.dp).testTag("detail_verify_gps_carolers_btn"),
-                ) {
-                  if (isVerifyingLocation) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                  } else {
-                    Icon(
-                      Icons.Default.MyLocation,
-                      contentDescription = null,
-                      modifier = Modifier.size(16.dp),
-                    )
-                  }
-                  Spacer(modifier = Modifier.width(6.dp))
-                  Text(if (isVerifyingLocation) "Checking GPS..." else "Verify GPS at Location")
+            }
+          } else if (showPublicCarolersBanner) {
+            val hostOptedIn = display.acceptsCarolers()
+            Surface(
+              shape = RoundedCornerShape(12.dp),
+              color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Row(
+                modifier = Modifier.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Icon(
+                  imageVector =
+                    if (hostOptedIn) Icons.Default.NotificationsActive
+                    else Icons.AutoMirrored.Filled.DirectionsWalk,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text =
+                      if (hostOptedIn) "Accepting Carolers"
+                      else "Open Walk-Through • Accepting Carolers",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                  )
+                  Text(
+                    text =
+                      if (hostOptedIn) {
+                        "Host opted in • Park & walk friendly (groups with an adult, please)."
+                      } else {
+                        "Public walk-through display • Park & walk friendly (groups with an adult, please)."
+                      },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                  )
                 }
               }
             }
