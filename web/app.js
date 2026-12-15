@@ -1,21 +1,31 @@
 import { DEFAULT_CENTER, STARTER_DISPLAYS } from "./displays.js";
 import { FIREBASE_WEB_CONFIG, FIRESTORE_DATABASE_ID } from "./firebase-config.js";
 
+const APP_PUBLIC_URL = "https://twinklemap.app";
+
 const STORAGE_KEYS = {
   userDisplays: "twinkle_web_user_displays_v1",
-  cruisePins: "twinkle_web_cruise_pins_v1",
   favorites: "twinkle_web_favorites_v1",
   blocked: "twinkle_web_blocked_v1",
   cheers: "twinkle_web_cheers_v1",
   carolersOverrides: "twinkle_web_carolers_v1",
   photos: "twinkle_web_photos_v1",
-  installDismissed: "twinkle_web_install_dismissed_v1",
   nightMap: "twinkle_web_night_map_v1",
+  satelliteMap: "twinkle_web_satellite_map_v1",
   localUserId: "twinkle_web_local_uid_v1",
+  tipLinks: "twinkle_web_tip_links_v1",
+  reports: "twinkle_web_reports_v1",
+  activeDrive: "twinkle_web_active_drive_v1",
+  savedDrives: "twinkle_web_saved_drives_v1",
+  checkIns: "twinkle_web_checkins_v1",
+  worthVotes: "twinkle_web_worth_votes_v1",
+  worthLocalDeltas: "twinkle_web_worth_deltas_v1",
 };
 
 const FILTER_OPTIONS = [
   { id: "ALL", label: "All" },
+  { id: "WORTH_DRIVE", label: "⭐ Top Rated (3+)" },
+  { id: "EVENTS", label: "🎄 Events & Shows" },
   { id: "DRIVE_BY_CHEERS", label: "Drive-By Cheers" },
   { id: "HOMES", label: "Homes" },
   { id: "BIG", label: "Big Displays" },
@@ -40,6 +50,73 @@ const APPROACH_LABELS = {
   ACCEPTING_CAROLERS: "Accepting carolers (Groups with an adult, please.)",
 };
 
+// Grace's Mandarin Route Knowledge — named cruises ordered along each road corridor
+const NAMED_CRUISES = [
+  {
+    id: "scott_mill",
+    label: "Scott Mill Cruise",
+    keywords: ["scott mill", "beauclerc", "rathbone"],
+    radiusMiles: 1.4,
+    waypoints: [
+      [30.2185, -81.631],
+      [30.195, -81.637],
+      [30.172, -81.644],
+      [30.1635, -81.627],
+    ],
+  },
+  {
+    id: "loretto",
+    label: "Loretto Cruise",
+    keywords: ["loretto", "gwynford"],
+    radiusMiles: 0.95,
+    waypoints: [
+      [30.163, -81.659],
+      [30.1635, -81.638],
+      [30.1635, -81.627],
+      [30.163, -81.595],
+    ],
+  },
+  {
+    id: "losco_shad",
+    label: "Losco to Shad Cruise",
+    keywords: ["losco", "shad", "arbor glade", "rue"],
+    radiusMiles: 1.25,
+    waypoints: [
+      [30.168, -81.588],
+      [30.156, -81.584],
+      [30.1523, -81.5821],
+      [30.1415, -81.5789],
+    ],
+  },
+  {
+    id: "mandarin_rd",
+    label: "Mandarin Rd Cruise",
+    keywords: ["mandarin rd", "rivergate", "mandarin community"],
+    radiusMiles: 1.1,
+    waypoints: [
+      [30.169, -81.646],
+      [30.1609, -81.6588],
+      [30.1502, -81.6645],
+      [30.144, -81.649],
+    ],
+  },
+  {
+    id: "county_dock",
+    label: "County Dock Cruise",
+    keywords: ["county dock", "mandarin community"],
+    radiusMiles: 1.15,
+    waypoints: [
+      [30.166, -81.642],
+      [30.165, -81.656],
+      [30.164, -81.668],
+    ],
+  },
+];
+
+const NEAR_DISPLAY_RADIUS_METERS = 122; // ~400 ft
+const NEAR_TOAST_COOLDOWN_MS = 20000;
+const EXACT_LOCATION_RADIUS_METERS = 75;
+
 function getOrCreateLocalUid() {
   let uid = localStorage.getItem(STORAGE_KEYS.localUserId);
   if (!uid) {
@@ -62,7 +139,7 @@ function writeJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
-    // Ignore quota limits
+    // Ignore storage quota limits
   }
 }
 
@@ -86,35 +163,8 @@ function haversineMiles(lat1, lng1, lat2, lng2) {
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-const EXACT_LOCATION_RADIUS_METERS = 75;
-
 function distanceMeters(lat1, lng1, lat2, lng2) {
   return haversineMiles(lat1, lng1, lat2, lng2) * 1609.344;
-}
-
-function formatRouteLegDistance(display) {
-  const route = computeRoute();
-  if (!route) return "";
-  const idx = route.ordered.findIndex((d) => d.id === display.id);
-  if (idx < 0) return "";
-  if (idx === 0) {
-    if (!route.origin) return "Stop 1 in your Evening Route";
-    const miles = haversineMiles(route.origin.lat, route.origin.lng, display.latitude, display.longitude);
-    return `Stop 1 in your Evening Route — ${miles < 0.1 ? "<0.1" : miles.toFixed(1)} mi from you`;
-  }
-  const prev = route.ordered[idx - 1];
-  const miles = haversineMiles(prev.latitude, prev.longitude, display.latitude, display.longitude);
-  return `Stop ${idx + 1} in your Evening Route — ${miles < 0.1 ? "<0.1" : miles.toFixed(1)} mi from previous stop (${prev.title})`;
-}
-
-function formatDistanceFromUser(display) {
-  const loc = state.currentLocation;
-  if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return "";
-  const miles = haversineMiles(loc.lat, loc.lng, display.latitude, display.longitude);
-  if (!Number.isFinite(miles)) return "";
-  if (miles < 0.1) return "Right here — less than 0.1 mi from you";
-  if (miles < 10) return `${miles.toFixed(1)} mi from you`;
-  return `${Math.round(miles)} mi from you`;
 }
 
 function isWithinExactLocation(userLoc, targetLat, targetLng, maxMeters = EXACT_LOCATION_RADIUS_METERS) {
@@ -147,50 +197,121 @@ function categoryBadge(cat) {
 // Application state
 const state = {
   cloudEnabled: false,
-  user: null, // Firebase user when signed in
+  user: null,
   localUserId: getOrCreateLocalUid(),
   cloudDisplays: [],
   userLocalDisplays: readJson(STORAGE_KEYS.userDisplays, []),
-  cruisePins: readJson(STORAGE_KEYS.cruisePins, []),
   favorites: new Set(readJson(STORAGE_KEYS.favorites, [])),
   blockedIds: new Set(readJson(STORAGE_KEYS.blocked, [])),
   cheeredMap: readJson(STORAGE_KEYS.cheers, {}),
   carolersOverrides: readJson(STORAGE_KEYS.carolersOverrides, {}),
+  localPhotosByDisplay: readJson(STORAGE_KEYS.photos, {}),
+  cloudPhotosByDisplay: {},
+  cloudPhotoUnsubs: new Map(),
   searchQuery: "",
   activeFilter: "ALL",
-  dayFilter: "ALL", // ALL | EVE | DAY
+  dayFilter: "ALL",
   selectedTags: new Set(),
   selectedStopIds: [],
+  activeNamedCruiseId: null,
   multiSelectMode: false,
   autoOptimize: true,
   roundTrip: false,
   startAtCurrentLocation: false,
   dwellMinutes: 10,
   nightMap: localStorage.getItem(STORAGE_KEYS.nightMap) !== "false",
+  satelliteMap: localStorage.getItem(STORAGE_KEYS.satelliteMap) === "true",
   currentLocation: null,
-  cruiseActive: false,
-  cruiseWatchId: null,
-  cruiseTrail: [],
+  followMyDot: false,
+  gpsWatchId: null,
+  nearToastedIds: new Set(),
+  lastNearToastAt: 0,
+  cruiseTrailActive: Boolean(readJson(STORAGE_KEYS.activeDrive, {})?.active),
+  cruiseTrail: Array.isArray(readJson(STORAGE_KEYS.activeDrive, {})?.trail)
+    ? readJson(STORAGE_KEYS.activeDrive, {}).trail
+    : [],
+  driveStopIds: Array.isArray(readJson(STORAGE_KEYS.activeDrive, {})?.stopIds)
+    ? readJson(STORAGE_KEYS.activeDrive, {}).stopIds
+    : [],
+  savedDrives: readJson(STORAGE_KEYS.savedDrives, []),
+  easyDropActive: false,
+  easyLatLng: null,
+  easyAddress: "",
+  easyNeighborhood: "",
+  easySuggestedTitle: "",
+  easyPhotoBase64: null,
+  easyMedia: null,
+  easyDisplaySize: "MEDIUM",
   editingDisplayId: null,
   formLatLng: null,
-  activeCruisePinId: null,
+  pendingFormPhotoBase64: null,
+  pendingFormMedia: null,
   activeDetailId: null,
-  mobileListOpen: false,
+  activeLightboxPhoto: null,
+  activeLightboxBlobUrl: null,
+  mediaPickerTarget: null,
+  liveCamStream: null,
+  liveCamRecorder: null,
+  liveCamChunks: [],
   enteredApp: false,
   firebaseApi: null,
   pendingCloudCheers: {},
+  pendingCloudWorth: {},
+  pendingCloudCheckIns: {},
+  checkInsMap: readJson(STORAGE_KEYS.checkIns, {}),
+  worthVotesMap: readJson(STORAGE_KEYS.worthVotes, {}),
+  worthLocalDeltas: readJson(STORAGE_KEYS.worthLocalDeltas, {}),
   livePulseIds: new Set(),
-  localPhotosByDisplay: readJson(STORAGE_KEYS.photos, {}),
-  cloudPhotosByDisplay: {},
-  pendingFormPhotoBase64: null,
-  activeLightboxPhoto: null,
-  photoUnsubscribe: null,
-  subscribedPhotoDisplayId: null,
+  pendingReports: readJson(STORAGE_KEYS.reports, []),
+  bugFixMode: "LOCATION",
+  bugTargetDisplayId: null,
+  bugSelectedReason: "Wrong pin spot",
+  bugSuggestedLatLng: null,
+  bugPickOnMapActive: false,
+  mapMenuHidden: false,
+  sidebarCollapsed: false,
+  pendingSafetyCallback: null,
+  easyStreetOnly: true,
+  easyFullAddress: "",
+  easyStreetAddress: "",
+  justUploadedDisplayId: null,
+  movePinContext: null,
+  navActive: false,
+  navStops: [],
+  navStopIdx: 0,
+  navSteps: [],
+  navStepIdx: 0,
+  navPolylineCoords: [],
+  navVoiceEnabled: true,
+  navLastSpokenStep: -1,
+  navArrivedStopIdx: -1,
 };
 
 function photoDataUrlFromBase64(b64) {
   if (!b64) return "";
   return String(b64).startsWith("data:") ? b64 : `data:image/jpeg;base64,${b64}`;
+}
+
+function isVideoMedia(item) {
+  if (!item) return false;
+  if (item.mediaType === "video") return true;
+  return String(item.imageBase64 || "").startsWith("data:video/");
+}
+
+function isAudioMedia(item) {
+  if (!item) return false;
+  if (item.mediaType === "audio") return true;
+  return String(item.imageBase64 || "").startsWith("data:audio/");
+}
+
+function getThumbnailSrcForMedia(item, fallbackAsset = "./assets/house-classic.jpg") {
+  if (!item) return fallbackAsset;
+  if (item.posterBase64) return photoDataUrlFromBase64(item.posterBase64);
+  const raw = String(item.imageBase64 || "");
+  if (raw && !raw.startsWith("data:video/") && !raw.startsWith("data:audio/")) {
+    return photoDataUrlFromBase64(raw);
+  }
+  return fallbackAsset;
 }
 
 function getFallbackAssetForDisplay(d) {
@@ -204,26 +325,169 @@ function getPhotosForDisplay(displayId) {
   const cloud = Array.isArray(state.cloudPhotosByDisplay[displayId]) ? state.cloudPhotosByDisplay[displayId] : [];
   const byId = new Map();
   [...cloud, ...local].forEach((p) => {
-    if (p && p.id && p.imageBase64) byId.set(p.id, p);
+    if (p && p.id && (p.imageBase64 || p.posterBase64 || p.localMediaId)) byId.set(p.id, p);
   });
   return Array.from(byId.values()).sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
 }
 
 function getPrimaryPhotoSrc(d) {
   if (!d) return "./assets/house-classic.jpg";
+  const fallback = getFallbackAssetForDisplay(d);
   const uploaded = getPhotosForDisplay(d.id);
-  if (uploaded.length) return photoDataUrlFromBase64(uploaded[0].imageBase64);
+  if (uploaded.length) {
+    const imgCandidate = uploaded.find((p) => !isVideoMedia(p) && !isAudioMedia(p)) || uploaded[0];
+    return getThumbnailSrcForMedia(imgCandidate, d.photoUrl || fallback);
+  }
   if (d.photoUrl && /^https?:\/\//i.test(d.photoUrl)) return d.photoUrl;
-  return getFallbackAssetForDisplay(d);
+  return fallback;
+}
+
+// IndexedDB for full-quality videos & media blobs on device
+function openMediaDb() {
+  if (typeof indexedDB === "undefined") return Promise.reject(new Error("IndexedDB unavailable"));
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("twinkle_media_db_v1", 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("media")) {
+        db.createObjectStore("media");
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("Could not open media DB"));
+  });
+}
+
+async function saveMediaBlobToIdb(id, blob) {
+  try {
+    const db = await openMediaDb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction("media", "readwrite");
+      tx.objectStore("media").put(blob, id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Fallback gracefully
+  }
+}
+
+async function getMediaBlobFromIdb(id) {
+  if (!id) return null;
+  try {
+    const db = await openMediaDb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction("media", "readonly");
+      const req = tx.objectStore("media").get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function deleteMediaBlobFromIdb(id) {
+  if (!id) return;
+  try {
+    const db = await openMediaDb();
+    await new Promise((resolve) => {
+      const tx = db.transaction("media", "readwrite");
+      tx.objectStore("media").delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {
+    // Ignore
+  }
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read selected media."));
+    reader.readAsDataURL(file);
+  });
+}
+
+function createMediaCardPosterBase64(badgeText, subText) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 640;
+  canvas.height = 400;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 640, 400);
+  grad.addColorStop(0, "#0b1e33");
+  grad.addColorStop(1, "#163859");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 640, 400);
+  ctx.fillStyle = "#facc15";
+  ctx.font = "bold 42px sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText(badgeText, 320, 185);
+  ctx.fillStyle = "#dbeafe";
+  ctx.font = "22px sans-serif";
+  ctx.fillText(String(subText || "TwinkleMap Media").slice(0, 36), 320, 235);
+  const out = canvas.toDataURL("image/jpeg", 0.8);
+  const commaIdx = out.indexOf(",");
+  return commaIdx >= 0 ? out.slice(commaIdx + 1) : out;
+}
+
+async function extractVideoPosterBase64(file) {
+  const blobUrl = URL.createObjectURL(file);
+  try {
+    const base64 = await new Promise((resolve) => {
+      const video = document.createElement("video");
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(val);
+      };
+      const timer = setTimeout(() => finish(null), 3500);
+      video.muted = true;
+      video.playsInline = true;
+      video.preload = "auto";
+      video.onloadeddata = () => {
+        try {
+          if (Number.isFinite(video.duration) && video.duration > 0.4) {
+            video.currentTime = Math.min(0.4, video.duration / 2);
+            return;
+          }
+        } catch {
+          // Capture immediately below
+        }
+        captureFrame();
+      };
+      const captureFrame = () => {
+        try {
+          const vw = video.videoWidth || 640;
+          const vh = video.videoHeight || 360;
+          const scale = Math.min(1, 720 / Math.max(vw, vh));
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(vw * scale));
+          canvas.height = Math.max(1, Math.round(vh * scale));
+          canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+          const out = canvas.toDataURL("image/jpeg", 0.78);
+          const commaIdx = out.indexOf(",");
+          finish(commaIdx >= 0 ? out.slice(commaIdx + 1) : out);
+        } catch {
+          finish(null);
+        }
+      };
+      video.onseeked = captureFrame;
+      video.onerror = () => finish(null);
+      video.src = blobUrl;
+    });
+    return base64 || createMediaCardPosterBase64("▶ Holiday Lights Video", file.name || "Video Clip");
+  } finally {
+    URL.revokeObjectURL(blobUrl);
+  }
 }
 
 async function compressImageFileToBase64(file) {
-  const dataUrl = await new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Could not read selected image."));
-    reader.readAsDataURL(file);
-  });
+  const dataUrl = await readFileAsDataUrl(file);
   const img = await new Promise((resolve, reject) => {
     const el = new Image();
     el.onload = () => resolve(el);
@@ -261,6 +525,100 @@ async function compressImageFileToBase64(file) {
   return rawBase64;
 }
 
+async function processMediaFile(file) {
+  if (!file) throw new Error("No media file selected.");
+  const type = String(file.type || "").toLowerCase();
+  const name = String(file.name || "Media");
+  const isVideo = type.startsWith("video/") || /\.(mp4|mov|webm|m4v|3gp|avi|mkv)$/i.test(name);
+  const isAudio = type.startsWith("audio/") || /\.(mp3|m4a|wav|ogg|aac)$/i.test(name);
+
+  if (isVideo) {
+    const posterBase64 = await extractVideoPosterBase64(file);
+    const localMediaId = "med_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+    await saveMediaBlobToIdb(localMediaId, file);
+    let inlineVideoDataUrl = null;
+    if (file.size <= 240000) {
+      try {
+        const durl = await readFileAsDataUrl(file);
+        if (durl.length <= 345000) inlineVideoDataUrl = durl;
+      } catch {
+        // Keep poster fallback for cloud sync
+      }
+    }
+    return {
+      mediaType: "video",
+      fileName: name,
+      localMediaId,
+      posterBase64,
+      imageBase64: inlineVideoDataUrl || posterBase64,
+      previewUrl: URL.createObjectURL(file),
+    };
+  }
+
+  if (isAudio) {
+    const posterBase64 = createMediaCardPosterBase64("🎵 Holiday Audio", name);
+    const localMediaId = "med_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+    await saveMediaBlobToIdb(localMediaId, file);
+    let inlineAudioDataUrl = null;
+    if (file.size <= 240000) {
+      try {
+        const durl = await readFileAsDataUrl(file);
+        if (durl.length <= 345000) inlineAudioDataUrl = durl;
+      } catch {
+        // Keep poster fallback
+      }
+    }
+    return {
+      mediaType: "audio",
+      fileName: name,
+      localMediaId,
+      posterBase64,
+      imageBase64: inlineAudioDataUrl || posterBase64,
+      previewUrl: URL.createObjectURL(file),
+    };
+  }
+
+  // Animated GIF or standard image
+  if (type === "image/gif" && file.size <= 240000) {
+    const durl = await readFileAsDataUrl(file);
+    if (durl.length <= 345000) {
+      return {
+        mediaType: "image",
+        fileName: name,
+        posterBase64: durl,
+        imageBase64: durl,
+        previewUrl: durl,
+      };
+    }
+  }
+
+  try {
+    const rawBase64 = await compressImageFileToBase64(file);
+    const dataUrl = photoDataUrlFromBase64(rawBase64);
+    return {
+      mediaType: "image",
+      fileName: name,
+      posterBase64: rawBase64,
+      imageBase64: rawBase64,
+      previewUrl: dataUrl,
+    };
+  } catch (err) {
+    if (type.startsWith("image/")) throw err;
+    // Generic fallback for any other media file chosen from device files
+    const posterBase64 = createMediaCardPosterBase64("✨ Holiday Media", name);
+    const localMediaId = "med_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
+    await saveMediaBlobToIdb(localMediaId, file);
+    return {
+      mediaType: "audio",
+      fileName: name,
+      localMediaId,
+      posterBase64,
+      imageBase64: posterBase64,
+      previewUrl: URL.createObjectURL(file),
+    };
+  }
+}
+
 function enterApp() {
   state.enteredApp = true;
   document.getElementById("entryPage")?.classList.add("hidden");
@@ -268,6 +626,7 @@ function enterApp() {
   if (map) {
     setTimeout(() => map.invalidateSize(), 60);
   }
+  startLiveBlueDotWatch();
 }
 
 function showEntryPage() {
@@ -387,15 +746,12 @@ let baseTileLayer = null;
 let refTileLayer = null;
 let markersLayer = null;
 let routeLayer = null;
+let navRouteLayer = null;
 let cruiseLayer = null;
+let easyDraftMarker = null;
+let movePinDraftMarker = null;
+let bugFixDraftMarker = null;
 let userLocMarker = null;
-let userLocCircle = null;
-let locationWatchId = null;
-let followLocation = false;
-let locationErrorShown = false;
-let nearDisplayToastedIds = new Set();
-let lastNearDisplayToastAt = 0;
-let lastNearDisplayCheckAt = 0;
 let toastTimer = null;
 let livePulseTimer = null;
 let unsubscribePublicStream = null;
@@ -423,7 +779,136 @@ function viewerUid() {
   return state.user?.uid || state.localUserId;
 }
 
+function todayYmd(dateObj = new Date()) {
+  const y = dateObj.getFullYear();
+  const m = String(dateObj.getMonth() + 1).padStart(2, "0");
+  const d = String(dateObj.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function defaultSeasonDates() {
+  const now = new Date();
+  const y = now.getMonth() <= 1 ? now.getFullYear() - 1 : now.getFullYear();
+  return { startDate: `${y}-11-22`, endDate: `${y + 1}-01-05` };
+}
+
+function formatEventDateLabel(ymd) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(ymd || ""))) return "";
+  const [y, m, d] = ymd.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  return dt.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+function formatRelativeTime(msAgo) {
+  const mins = Math.max(0, Math.floor(msAgo / 60000));
+  if (mins < 1) return "just now";
+  if (mins === 1) return "1 min ago";
+  if (mins < 60) return `${mins} mins ago`;
+  const hrs = Math.floor(mins / 60);
+  return hrs === 1 ? "1 hr ago" : `${hrs} hrs ago`;
+}
+
+function effectiveListingType(d) {
+  if (!d) return "residential";
+  if (d.listingType === "event" || d.listingType === "residential") return d.listingType;
+  if (["BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"].includes(d.listingCategory)) {
+    return "event";
+  }
+  return "residential";
+}
+
+function isEventExpired(d, today = todayYmd()) {
+  if (effectiveListingType(d) !== "event") return false;
+  const endDate = String(d?.endDate || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) return false;
+  return endDate < today;
+}
+
+function effectiveWorthCount(d) {
+  if (!d) return 0;
+  const base = Number(d.worthTheDriveCount) || 0;
+  const isCloudDoc = !d.showcaseSeed && !String(d.id || "").startsWith("local_") && state.cloudEnabled;
+  if (isCloudDoc) {
+    return Math.max(0, base + (Number(state.pendingCloudWorth[d.id]) || 0));
+  }
+  return Math.max(0, base + (Number(state.worthLocalDeltas[d.id]) || 0));
+}
+
+function hasUserWorthVoted(id) {
+  return Boolean(state.worthVotesMap[id]);
+}
+
+function hasUserCheckInToday(id, status) {
+  try {
+    return localStorage.getItem(`voted_${status}_${id}_${todayYmd()}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getLiveCheckInStatus(d, nowMs = Date.now()) {
+  if (!d) {
+    return { status: "unverified", badgeCls: "badge-unverified", text: "Status unverified tonight", shortText: "Unverified", atMs: 0 };
+  }
+  const now = new Date(nowMs);
+  const today6am = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 6, 0, 0, 0).getTime();
+  const last6amMs = nowMs >= today6am ? today6am : today6am - 86400000;
+  const maxAgeMs = 6 * 60 * 60 * 1000; // Auto-expires after 6 hours or daily 6:00 AM reset
+
+  const localEntry = state.checkInsMap[d.id] || {};
+  const pendingEntry = state.pendingCloudCheckIns[d.id] || {};
+  const litMs = Math.max(
+    Number(d.lastLitAtMs) || 0,
+    Number(pendingEntry.lastLitAtMs) || 0,
+    Number(localEntry.lastLitAtMs) || 0
+  );
+  const unlitMs = Math.max(
+    Number(d.lastUnlitAtMs) || 0,
+    Number(pendingEntry.lastUnlitAtMs) || 0,
+    Number(localEntry.lastUnlitAtMs) || 0
+  );
+
+  const litValid = litMs > 0 && litMs >= last6amMs && (nowMs - litMs) <= maxAgeMs;
+  const unlitValid = unlitMs > 0 && unlitMs >= last6amMs && (nowMs - unlitMs) <= maxAgeMs;
+
+  if (litValid && (!unlitValid || litMs >= unlitMs)) {
+    const rel = formatRelativeTime(nowMs - litMs);
+    return {
+      status: "lit",
+      badgeCls: "badge-lit-verified",
+      text: `Verified lit ${rel}`,
+      shortText: `Lit ${rel}`,
+      atMs: litMs,
+    };
+  }
+  if (unlitValid && (!litValid || unlitMs > litMs)) {
+    const rel = formatRelativeTime(nowMs - unlitMs);
+    return {
+      status: "unlit",
+      badgeCls: "badge-unlit-alert",
+      text: `Reported lights off ${rel}`,
+      shortText: "Lights off",
+      atMs: unlitMs,
+    };
+  }
+  return {
+    status: "unverified",
+    badgeCls: "badge-unverified",
+    text: "Status unverified tonight",
+    shortText: "Unverified",
+    atMs: 0,
+  };
+}
+
+function displaySizeBadge(size) {
+  if (size === "GRISWOLD") return { text: "⚡ Griswold-Level", cls: "badge-gold" };
+  if (size === "SMALL") return { text: "💡 Small Display", cls: "badge-muted" };
+  if (size === "MEDIUM") return { text: "✨ Medium Display", cls: "badge-sky" };
+  return null;
+}
+
 function allDisplays() {
+  const today = todayYmd();
   const byId = new Map();
   STARTER_DISPLAYS.forEach((d) => byId.set(d.id, d));
   state.userLocalDisplays.forEach((d) => byId.set(d.id, d));
@@ -431,6 +916,7 @@ function allDisplays() {
   return Array.from(byId.values()).filter((d) => {
     if (state.blockedIds.has(d.id)) return false;
     if (d.visibility === "PRIVATE" && d.ownerId !== viewerUid()) return false;
+    if (isEventExpired(d, today)) return false;
     return true;
   });
 }
@@ -444,6 +930,12 @@ function filteredDisplays() {
       if (!hay.includes(q)) return false;
     }
     switch (state.activeFilter) {
+      case "WORTH_DRIVE":
+        if (effectiveWorthCount(d) < 3) return false;
+        break;
+      case "EVENTS":
+        if (effectiveListingType(d) !== "event") return false;
+        break;
       case "DRIVE_BY_CHEERS":
         if (d.listingCategory !== "DRIVE_BY_CHEER") return false;
         break;
@@ -485,56 +977,78 @@ function filteredDisplays() {
 
 function showToast(msg) {
   const el = document.getElementById("toast");
+  if (!el) return;
   el.textContent = msg;
   el.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.add("hidden"), 3400);
+  toastTimer = setTimeout(() => el.classList.add("hidden"), 3600);
 }
 
-// Loop-aware ordering: nearest-neighbor alone can strand the last stop far
-// from the start, making the return leg huge. When "Loop back to start" is
-// on, run a 2-opt pass on the closed tour (start -> stops -> start) so the
-// ordering accounts for the trip home. The start point stays fixed: the
-// user's GPS origin when set, otherwise the first stop.
-function improveLoopOrder(ordered, origin) {
-  const anchor = origin
-    ? { latitude: origin.lat, longitude: origin.lng }
-    : ordered[0];
-  const stops = origin ? [...ordered] : ordered.slice(1);
-  if (stops.length < 2) return ordered;
-  const leg = (a, b) => haversineMiles(a.latitude, a.longitude, b.latitude, b.longitude);
-  const tourMiles = (list) => {
-    let total = leg(anchor, list[0]);
-    for (let i = 0; i < list.length - 1; i++) total += leg(list[i], list[i + 1]);
-    return total + leg(list[list.length - 1], anchor);
-  };
-  let best = stops;
-  let bestMiles = tourMiles(best);
-  let improved = true;
-  let guard = 0;
-  while (improved && guard++ < 50) {
-    improved = false;
-    for (let i = 0; i < best.length - 1 && !improved; i++) {
-      for (let j = i + 1; j < best.length; j++) {
-        const candidate = [
-          ...best.slice(0, i),
-          ...best.slice(i, j + 1).reverse(),
-          ...best.slice(j + 1),
-        ];
-        const miles = tourMiles(candidate);
-        if (miles < bestMiles - 1e-9) {
-          best = candidate;
-          bestMiles = miles;
-          improved = true;
-          break;
-        }
-      }
+// Geometric point-to-polyline helper for Named Cruises in road order
+function projectPointToPolyline(lat, lng, waypoints) {
+  const cosLat = Math.cos((30.16 * Math.PI) / 180);
+  const scaleX = 69.0 * cosLat;
+  const scaleY = 69.0;
+  let bestDist = Infinity;
+  let bestProgress = 0;
+  const totalSegs = Math.max(1, waypoints.length - 1);
+
+  for (let i = 0; i < totalSegs; i++) {
+    const [ay, ax] = waypoints[i];
+    const [by, bx] = waypoints[i + 1] || waypoints[i];
+    const dx = (bx - ax) * scaleX;
+    const dy = (by - ay) * scaleY;
+    const lenSq = dx * dx + dy * dy;
+    let t = 0;
+    if (lenSq > 0) {
+      const px = (lng - ax) * scaleX;
+      const py = (lat - ay) * scaleY;
+      t = Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
+    }
+    const cx = ax + ((bx - ax) * t);
+    const cy = ay + ((by - ay) * t);
+    const dist = haversineMiles(lat, lng, cy, cx);
+    if (dist < bestDist) {
+      bestDist = dist;
+      bestProgress = (i + t) / totalSegs;
     }
   }
-  return origin ? best : [ordered[0], ...best];
+  return { distMiles: bestDist, progress: bestProgress };
 }
 
-// Route Optimization (nearest-neighbor heuristic matching RouteOptimizer.kt)
+function getDisplaysForNamedCruise(cruise, displays = allDisplays()) {
+  const hits = [];
+  displays.forEach((d) => {
+    const hay = `${d.title} ${d.addressLabel} ${d.neighborhood}`.toLowerCase();
+    const proj = projectPointToPolyline(d.latitude, d.longitude, cruise.waypoints);
+    if (proj.distMiles > 8.0) return;
+    const keywordMatch = cruise.keywords.some((kw) => hay.includes(kw));
+    if (keywordMatch || proj.distMiles <= cruise.radiusMiles) {
+      hits.push({ display: d, progress: proj.progress });
+    }
+  });
+  hits.sort((a, b) => a.progress - b.progress);
+  return hits.map((h) => h.display);
+}
+
+// Route Optimization (nearest-neighbor + closed-loop 2-opt when Loop Back to Start is active)
+function totalTourMiles(ordered, origin, roundTrip) {
+  if (!ordered.length) return 0;
+  let miles = 0;
+  if (origin) {
+    miles += haversineMiles(origin.lat, origin.lng, ordered[0].latitude, ordered[0].longitude);
+  }
+  for (let i = 0; i < ordered.length - 1; i++) {
+    miles += haversineMiles(ordered[i].latitude, ordered[i].longitude, ordered[i + 1].latitude, ordered[i + 1].longitude);
+  }
+  if (roundTrip) {
+    const startPt = origin || { lat: ordered[0].latitude, lng: ordered[0].longitude };
+    const last = ordered[ordered.length - 1];
+    miles += haversineMiles(last.latitude, last.longitude, startPt.lat, startPt.lng);
+  }
+  return miles;
+}
+
 function computeRoute() {
   const byId = new Map(allDisplays().map((d) => [d.id, d]));
   const selected = state.selectedStopIds.map((id) => byId.get(id)).filter(Boolean);
@@ -555,11 +1069,15 @@ function computeRoute() {
     }
     while (remaining.length) {
       let bestIdx = 0;
-      let bestDist = Infinity;
+      let bestScore = Infinity;
+      const startAnchor = origin || ordered[0];
       for (let i = 0; i < remaining.length; i++) {
-        const dist = haversineMiles(currLat, currLng, remaining[i].latitude, remaining[i].longitude);
-        if (dist < bestDist) {
-          bestDist = dist;
+        let dist = haversineMiles(currLat, currLng, remaining[i].latitude, remaining[i].longitude);
+        if (state.roundTrip && remaining.length === 1) {
+          dist += haversineMiles(remaining[i].latitude, remaining[i].longitude, startAnchor.lat ?? startAnchor.latitude, startAnchor.lng ?? startAnchor.longitude);
+        }
+        if (dist < bestScore) {
+          bestScore = dist;
           bestIdx = i;
         }
       }
@@ -568,367 +1086,167 @@ function computeRoute() {
       currLat = next.latitude;
       currLng = next.longitude;
     }
+
+    // 2-opt pass accounting for the return leg when Loop Back to Start is active
+    if (ordered.length >= 3) {
+      const fixedStart = origin ? 0 : 1;
+      let improved = true;
+      let passes = 0;
+      while (improved && passes < 40) {
+        improved = false;
+        passes++;
+        let bestMiles = totalTourMiles(ordered, origin, state.roundTrip);
+        for (let i = fixedStart; i < ordered.length - 1; i++) {
+          for (let j = i + 1; j < ordered.length; j++) {
+            const candidate = ordered.slice();
+            let l = i;
+            let r = j;
+            while (l < r) {
+              const tmp = candidate[l];
+              candidate[l] = candidate[r];
+              candidate[r] = tmp;
+              l++;
+              r--;
+            }
+            const m = totalTourMiles(candidate, origin, state.roundTrip);
+            if (m + 0.01 < bestMiles) {
+              ordered = candidate;
+              bestMiles = m;
+              improved = true;
+            }
+          }
+        }
+      }
+    }
   }
 
-  // Loop back to start: finish where the route began (GPS origin when set,
-  // otherwise the first stop). Needs at least 1 stop with an origin, or
-  // 2 stops without one, for a return leg to exist.
-  const isLoop = Boolean(state.roundTrip && ordered.length >= (origin ? 1 : 2));
-  if (isLoop && state.autoOptimize) {
-    ordered = improveLoopOrder(ordered, origin);
-  }
-  const startPoint = origin
-    ? { lat: origin.lat, lng: origin.lng, label: "your starting point" }
-    : { lat: ordered[0].latitude, lng: ordered[0].longitude, label: ordered[0].title };
-
-  let totalMiles = 0;
-  if (origin && ordered.length) {
-    totalMiles += haversineMiles(origin.lat, origin.lng, ordered[0].latitude, ordered[0].longitude);
-  }
-  for (let i = 0; i < ordered.length - 1; i++) {
-    totalMiles += haversineMiles(ordered[i].latitude, ordered[i].longitude, ordered[i + 1].latitude, ordered[i + 1].longitude);
-  }
-  let returnMiles = 0;
-  if (isLoop) {
+  const totalMiles = totalTourMiles(ordered, origin, state.roundTrip);
+  let returnLegMiles = 0;
+  let finishLabel = null;
+  if (state.roundTrip && ordered.length >= 1) {
+    const startPt = origin || { lat: ordered[0].latitude, lng: ordered[0].longitude };
     const last = ordered[ordered.length - 1];
-    returnMiles = haversineMiles(last.latitude, last.longitude, startPoint.lat, startPoint.lng);
-    totalMiles += returnMiles;
+    returnLegMiles = Number(haversineMiles(last.latitude, last.longitude, startPt.lat, startPt.lng).toFixed(1));
+    finishLabel = origin ? "Your starting GPS spot" : ordered[0].title;
   }
+
   const driveMinutes = Math.max(2, Math.round((totalMiles / 24) * 60));
   const totalMinutes = driveMinutes + ordered.length * state.dwellMinutes;
 
   return {
     ordered,
     totalMiles: Number(totalMiles.toFixed(1)),
+    returnLegMiles,
+    finishLabel,
     driveMinutes,
     totalMinutes,
     origin,
-    isLoop,
-    returnMiles: Number(returnMiles.toFixed(1)),
-    startPoint,
   };
 }
 
-
-// Named cruises: preset routes Grace knows are good drives. A cruise picks
-// every display whose address is on the road, plus any pin within 0.5 mi of
-// the road corridor (polyline of geocoded points along the road), ordered
-// by position along the road. Counts are honest: as of Dec 2026 the map has
-// 0 pins on Scott Mill, 1 on Loretto, 0 on Losco/Shad, 2 on Mandarin Rd
-// (near Loretto), 0 on County Dock (1 within 0.5 mi) — the presets fill in
-// automatically as displays are added (starter, cloud, and local pins all
-// count via allDisplays()). Grace's local route knowledge is the point:
-// pretty drives between spots, even where pins are thin today.
-const NAMED_CRUISES = [
-  {
-    id: "scott-mill",
-    name: "Scott Mill Cruise",
-    roadLabel: "Scott Mill Rd",
-    addressPattern: /\bscott\s*mill\s+(rd|road)\b/i,
-    corridor: [
-      [30.20044, -81.63534], // 9700 Scott Mill Rd
-      [30.18982, -81.6315], // 10200 Scott Mill Rd
-      [30.186024, -81.637226], // 10566 Scott Mill Rd
-      [30.17508, -81.63861], // 11000 Scott Mill Rd
-      [30.166612, -81.640343], // 11403 Scott Mill Rd
-    ],
-  },
-  {
-    id: "loretto",
-    name: "Loretto Cruise",
-    roadLabel: "Loretto Rd",
-    addressPattern: /\bloretto\s+(rd|road)\b/i,
-    corridor: [
-      [30.16074, -81.63141], // 3000 Loretto Rd
-      [30.1605, -81.62639], // Loretto Rd & Gwynford Ln
-      [30.16016, -81.62476], // 3300 Loretto Rd
-      [30.15908, -81.60717], // 3900 Loretto Rd (Loretto Elementary)
-      [30.16034, -81.59973], // 4198 Loretto Rd
-    ],
-  },
-  {
-    id: "losco-to-shad",
-    name: "Losco to Shad Cruise",
-    roadLabel: "Losco Rd / Shad Rd",
-    addressPattern: /\b(losco|shad)\s+(rd|road)\b/i,
-    corridor: [
-      [30.17322, -81.60557], // 3900 Losco Rd
-      [30.1736, -81.60364], // Losco Rd & Old St Augustine Rd
-      [30.17205, -81.5942], // 4600 Losco Rd
-      [30.17226, -81.58613], // Losco Rd (street center)
-      [30.17228, -81.57401], // 5200 Losco Rd
-      [30.19636, -81.56989], // 5598 Shad Rd (connector north, then Shad E->W)
-      [30.19357, -81.5765], // Shad Rd (street center)
-      [30.19391, -81.5801], // 5209 Shad Rd
-    ],
-  },
-  {
-    id: "mandarin-rd",
-    name: "Mandarin Rd Cruise",
-    roadLabel: "Mandarin Rd",
-    addressPattern: /\bmandarin\s+(rd|road)\b/i,
-    // The stretch near Loretto: Scott Mill side down past the Loretto Rd
-    // intersection to Rivergate / Julington Creek side.
-    corridor: [
-      [30.16735, -81.63417], // 11500 Mandarin Rd
-      [30.16631, -81.64398], // 11850 Mandarin Rd
-      [30.16377, -81.64792], // Mandarin Rd & Loretto Rd
-      [30.1608, -81.65878], // 12447 Mandarin Rd
-      [30.1502, -81.6645], // Rivergate Dr & Mandarin Rd
-      [30.14193, -81.66651], // 13500 Mandarin Rd
-    ],
-  },
-  {
-    id: "county-dock",
-    name: "County Dock Cruise",
-    roadLabel: "County Dock Rd",
-    addressPattern: /\bcounty\s+dock\s+(rd|road)\b/i,
-    corridor: [
-      [30.16536, -81.64556], // County Dock Rd & Mandarin Rd
-      [30.1654, -81.655], // west toward the river (approx. end of road)
-    ],
-  },
-];
-
-const CRUISE_CORRIDOR_RADIUS_MILES = 0.5;
-
-// Distance from a point to the corridor polyline, plus miles along the
-// corridor where the closest point falls (for road order).
-function corridorPosition(lat, lng, corridor) {
-  const kx = 69.17 * Math.cos((lat * Math.PI) / 180);
-  const ky = 69.0;
-  const px = lng * kx;
-  const py = lat * ky;
-  let bestDist = Infinity;
-  let bestAlong = 0;
-  let acc = 0;
-  for (let i = 0; i < corridor.length - 1; i++) {
-    const [aLat, aLng] = corridor[i];
-    const [bLat, bLng] = corridor[i + 1];
-    const segLen = haversineMiles(aLat, aLng, bLat, bLng);
-    const ax = aLng * kx;
-    const ay = aLat * ky;
-    const dx = bLng * kx - ax;
-    const dy = bLat * ky - ay;
-    const len2 = dx * dx + dy * dy;
-    let t = len2 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
-    t = Math.max(0, Math.min(1, t));
-    const dist = Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
-    if (dist < bestDist) {
-      bestDist = dist;
-      bestAlong = acc + t * segLen;
-    }
-    acc += segLen;
-  }
-  return { distMiles: bestDist, alongMiles: bestAlong };
+// Live Blue Dot + Near-Display Alert
+function updateMyDotButton() {
+  const btn = document.getElementById("locateMeBtn");
+  if (!btn) return;
+  btn.classList.toggle("active-dot", state.followMyDot);
+  btn.textContent = state.followMyDot ? "📍 Following" : "📍 My dot";
 }
 
-function cruiseDisplays(cruise) {
-  return allDisplays()
-    .filter((d) => typeof d.latitude === "number" && typeof d.longitude === "number")
-    .map((d) => ({
-      display: d,
-      onRoad: cruise.addressPattern.test(d.addressLabel || "") || cruise.addressPattern.test(d.title || ""),
-      ...corridorPosition(d.latitude, d.longitude, cruise.corridor),
-    }))
-    .filter((x) => x.onRoad || x.distMiles <= CRUISE_CORRIDOR_RADIUS_MILES)
-    // Road order for corridor pins; address matches whose coords sit far
-    // off the corridor (approximate pins) go last instead of clamping to
-    // the start of the road.
-    .sort((a, b) =>
-      (a.distMiles > CRUISE_CORRIDOR_RADIUS_MILES) - (b.distMiles > CRUISE_CORRIDOR_RADIUS_MILES) ||
-      a.alongMiles - b.alongMiles ||
-      a.distMiles - b.distMiles
-    )
-    .map((x) => x.display);
-}
-
-function applyNamedCruise(cruise) {
-  const picks = cruiseDisplays(cruise).slice(0, 15);
-  if (!picks.length) {
-    // Don't wipe an existing route for an empty preset.
-    showToast(`No pins on ${cruise.roadLabel} yet \u2014 cruise it, drop pins, and the ${cruise.name} fills in!`);
-    return;
-  }
-  state.selectedStopIds = picks.map((d) => d.id);
-  // Road order is the point of a named cruise; auto-optimize would shuffle it.
-  state.autoOptimize = false;
-  const opt = document.getElementById("optAutoOptimize");
-  if (opt) opt.checked = false;
-  renderAll();
-  showToast(`\u{1F697} ${cruise.name}: ${picks.length} stop${picks.length === 1 ? "" : "s"} in road order!`);
-}
-
-function updateNamedCruiseChips() {
-  document.querySelectorAll("[data-named-cruise]").forEach((btn) => {
-    const cruise = NAMED_CRUISES.find((c) => c.id === btn.dataset.namedCruise);
-    if (!cruise) return;
-    const count = cruiseDisplays(cruise).length;
-    btn.textContent = `\u{1F697} ${cruise.name} (${count} pin${count === 1 ? "" : "s"}${count ? "" : " yet"})`;
-  });
-}
-
-// Chips are injected from JS (index.html unchanged), above the route
-// options card in the planner.
-function injectNamedCruiseChips() {
-  if (document.getElementById("namedCruisesCard")) return;
-  const anchor = document.getElementById("quickTourBtn")?.closest(".section-header");
-  if (!anchor) return;
-  const card = document.createElement("div");
-  card.id = "namedCruisesCard";
-  card.className = "card";
-  card.innerHTML = `
-    <strong>Named Cruises</strong>
-    <p class="muted">Grace's known-good drives, in road order. Pins fill in as displays are added.</p>
-    <div class="btn-group">
-      ${NAMED_CRUISES.map((c) => `<button class="btn-sm btn-secondary" data-named-cruise="${c.id}"></button>`).join("")}
-    </div>`;
-  anchor.insertAdjacentElement("afterend", card);
-  card.querySelectorAll("[data-named-cruise]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const cruise = NAMED_CRUISES.find((c) => c.id === btn.dataset.namedCruise);
-      if (cruise) applyNamedCruise(cruise);
-    });
-  });
-  updateNamedCruiseChips();
-}
-
-// Near-display toast: while a location watch is running (My dot or Cruise),
-// pop "✨ You're near <name>!" when the user comes within ~400 ft (120 m)
-// of a display. Once per display per session; nearest only per check, with
-// a cooldown between toasts so a cluster of nearby displays doesn't spam.
-// Displays skipped by the cooldown stay eligible and can toast on a later
-// fix if the user is still near them. The first fix counts too (nearest
-// only), so opening the map already parked by a display still pops it.
-const NEAR_DISPLAY_RADIUS_METERS = 120;
-const NEAR_DISPLAY_TOAST_COOLDOWN_MS = 10000;
-const NEAR_DISPLAY_CHECK_INTERVAL_MS = 2000;
-
-function checkNearDisplays(loc) {
-  if (!loc || typeof loc.lat !== "number" || typeof loc.lng !== "number") return;
-  // A fix vaguer than the radius itself would toast at random; wait for a
-  // tighter fix instead.
-  if (typeof loc.accuracy === "number" && loc.accuracy > NEAR_DISPLAY_RADIUS_METERS) return;
-  const now = Date.now();
-  if (now - lastNearDisplayCheckAt < NEAR_DISPLAY_CHECK_INTERVAL_MS) return;
-  lastNearDisplayCheckAt = now;
-  if (now - lastNearDisplayToastAt < NEAR_DISPLAY_TOAST_COOLDOWN_MS) return;
-  let nearest = null;
-  let nearestMeters = Infinity;
-  for (const d of allDisplays()) {
-    if (!d || nearDisplayToastedIds.has(d.id)) continue;
-    if (typeof d.latitude !== "number" || typeof d.longitude !== "number" || !d.title) continue;
-    const meters = distanceMeters(loc.lat, loc.lng, d.latitude, d.longitude);
-    if (meters <= NEAR_DISPLAY_RADIUS_METERS && meters < nearestMeters) {
-      nearest = d;
-      nearestMeters = meters;
-    }
-  }
-  if (!nearest) return;
-  nearDisplayToastedIds.add(nearest.id);
-  lastNearDisplayToastAt = now;
-  showToast(`\u2728 You're near ${nearest.title}!`);
-}
-
-function drawUserLocation() {
-  if (!map || !window.L || !state.currentLocation) return;
-  const { lat, lng, accuracy } = state.currentLocation;
-  if (accuracy && accuracy > 30) {
-    if (userLocCircle) {
-      userLocCircle.setLatLng([lat, lng]);
-      userLocCircle.setRadius(accuracy);
-    } else {
-      userLocCircle = L.circle([lat, lng], { radius: accuracy, color: "#2f7bff", weight: 1, opacity: 0.35, fillColor: "#2f7bff", fillOpacity: 0.12, interactive: false }).addTo(map);
-    }
-  } else if (userLocCircle) {
-    userLocCircle.remove();
-    userLocCircle = null;
-  }
-  if (userLocMarker) {
-    userLocMarker.setLatLng([lat, lng]);
-  } else {
-    userLocMarker = L.circleMarker([lat, lng], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#2f7bff", fillOpacity: 1, zIndexOffset: 1000 }).addTo(map);
-    // Permanent small label so it's readable at a glance while driving;
-    // style injected here so this ships in app.js alone (no styles.css edit).
-    if (!document.getElementById("youAreHereLabelStyle")) {
-      const style = document.createElement("style");
-      style.id = "youAreHereLabelStyle";
-      style.textContent =
-        ".you-are-here-label{background:rgba(10,25,47,.88);color:#fff;border:none;border-radius:999px;" +
-        "box-shadow:0 1px 4px rgba(0,0,0,.45);font-size:11px;font-weight:700;line-height:1;" +
-        "padding:4px 8px;pointer-events:none;white-space:nowrap}" +
-        ".you-are-here-label::before{display:none}";
-      document.head.appendChild(style);
-    }
+function updateUserDotMarker() {
+  if (!map || !state.currentLocation) return;
+  const pos = [state.currentLocation.lat, state.currentLocation.lng];
+  if (!userLocMarker) {
+    userLocMarker = L.circleMarker(pos, {
+      radius: 8,
+      color: "#ffffff",
+      weight: 2.5,
+      fillColor: "#0ea5e9",
+      fillOpacity: 1,
+    }).addTo(map);
     userLocMarker.bindTooltip("You are here", {
       permanent: true,
       direction: "top",
-      offset: [0, -12],
-      opacity: 1,
-      className: "you-are-here-label",
+      offset: [0, -10],
+      className: "you-are-here-pill",
     });
+  } else {
+    userLocMarker.setLatLng(pos);
   }
 }
 
-// Live blue dot: watchPosition keeps the dot moving with the user.
-// Follow mode (map pans with the dot) turns on when the user taps the
-// "My dot" button — including after dragging the map away, which turns
-// follow off; tapping the button brings them back to their dot and
-// re-engages follow.
-function updateLocateButton() {
-  const btn = document.getElementById("locateMeBtn");
-  if (!btn) return;
-  btn.textContent = "\u{1F4CD} My dot";
-  btn.title = "Back to my dot (you are here) \u2014 recenter and follow";
-  btn.setAttribute("aria-label", "Back to my dot, you are here: recenter the map on my location and follow it");
-  btn.setAttribute("aria-pressed", followLocation ? "true" : "false");
-  btn.style.outline = followLocation ? "2px solid #f6c453" : "";
-  btn.style.outlineOffset = followLocation ? "1px" : "";
+function checkNearDisplayAlert(pt) {
+  if (!state.enteredApp || !pt) return;
+  const now = Date.now();
+  if (now - state.lastNearToastAt < NEAR_TOAST_COOLDOWN_MS) return;
+
+  let nearest = null;
+  let nearestMeters = Infinity;
+  allDisplays().forEach((d) => {
+    if (d.activeTonight === false) return;
+    if (state.nearToastedIds.has(d.id)) return;
+    const dist = distanceMeters(pt.lat, pt.lng, d.latitude, d.longitude);
+    if (dist <= NEAR_DISPLAY_RADIUS_METERS && dist < nearestMeters) {
+      nearest = d;
+      nearestMeters = dist;
+    }
+  });
+
+  if (nearest) {
+    state.nearToastedIds.add(nearest.id);
+    state.lastNearToastAt = now;
+    showToast(`✨ You're near ${nearest.title}!`);
+  }
 }
 
-function locateMe(center = true, follow = center) {
-  if (!navigator.geolocation) return showToast("Location isn't available in this browser \u2014 you can still browse the map.");
-  followLocation = follow;
-  updateLocateButton();
-  if (locationWatchId !== null) {
-    if (center && state.currentLocation) map?.setView([state.currentLocation.lat, state.currentLocation.lng], Math.max(map.getZoom(), 14));
-    return;
+function computeTrailMiles(pts) {
+  if (!Array.isArray(pts) || pts.length < 2) return 0;
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) {
+    total += haversineMiles(pts[i - 1].lat, pts[i - 1].lng, pts[i].lat, pts[i].lng);
   }
-  let firstFix = true;
-  locationWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      locationErrorShown = false;
-      state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
-      drawUserLocation();
-      checkNearDisplays(state.currentLocation);
-      if (firstFix) {
-        firstFix = false;
-        if (center) map?.setView([state.currentLocation.lat, state.currentLocation.lng], 14);
-        renderMapOverlays();
-        drawUserLocation();
-      } else if (followLocation) {
-        map?.panTo([state.currentLocation.lat, state.currentLocation.lng]);
-      }
-    },
-    (err) => {
-      if (err.code === err.PERMISSION_DENIED) {
-        navigator.geolocation.clearWatch(locationWatchId);
-        locationWatchId = null;
-        followLocation = false;
-        updateLocateButton();
-        showToast("No worries \u2014 allow location access and tap My dot to see your blue dot.");
-        locationErrorShown = true;
-      } else if (!locationErrorShown) {
-        // Transient GPS hiccup: watch stays alive, next fix recovers.
-        showToast("Still finding your location\u2026");
-        locationErrorShown = true;
-      }
-    },
-    { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+  return Number(total.toFixed(1));
+}
+
+function persistActiveDrive() {
+  writeJson(STORAGE_KEYS.activeDrive, {
+    active: Boolean(state.cruiseTrailActive),
+    trail: state.cruiseTrail.slice(-500),
+    stopIds: state.driveStopIds.slice(0, 40),
+  });
+}
+
+function handleGpsUpdate(lat, lng, centerIfFollowing = true) {
+  const pt = { lat, lng };
+  state.currentLocation = pt;
+  if (state.cruiseTrailActive) {
+    const last = state.cruiseTrail[state.cruiseTrail.length - 1];
+    if (!last || haversineMiles(last.lat, last.lng, pt.lat, pt.lng) >= 0.008) {
+      state.cruiseTrail = [...state.cruiseTrail, pt].slice(-500);
+      persistActiveDrive();
+      renderFloatingBars();
+      renderMapOverlays();
+    }
+  }
+  updateUserDotMarker();
+  if (centerIfFollowing && state.followMyDot && map) {
+    map.setView([pt.lat, pt.lng], Math.max(map.getZoom(), 16), { animate: true });
+  }
+  if (state.navActive) {
+    updateNavProgress(pt);
+  }
+  checkNearDisplayAlert(pt);
+}
+
+function startLiveBlueDotWatch() {
+  if (!navigator.geolocation || state.gpsWatchId !== null) return;
+  state.gpsWatchId = navigator.geolocation.watchPosition(
+    (pos) => handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, true),
+    () => {},
+    { enableHighAccuracy: true, maximumAge: 3000, timeout: 12000 }
   );
 }
 
-// Map Initialization & Updates
+// Map Initialization & Satellite / Night / Light Layers
 function initMap() {
   if (!window.L) {
     showToast("Map library could not load offline.");
@@ -937,14 +1255,32 @@ function initMap() {
   map = L.map("map", { zoomControl: true }).setView([DEFAULT_CENTER.lat, DEFAULT_CENTER.lng], 10);
   markersLayer = L.layerGroup().addTo(map);
   routeLayer = L.layerGroup().addTo(map);
+  navRouteLayer = L.layerGroup().addTo(map);
   cruiseLayer = L.layerGroup().addTo(map);
-  map.on("dragstart", () => { followLocation = false; updateLocateButton(); });
+  map.on("dragstart", () => {
+    if (state.followMyDot) {
+      state.followMyDot = false;
+      updateMyDotButton();
+    }
+    if (!state.easyDropActive && !state.bugPickOnMapActive && !state.movePinContext && !state.navActive && !state.mapMenuHidden) {
+      setMapMenuHidden(true);
+    }
+  });
+  map.on("click", (e) => {
+    if (state.movePinContext && e?.latlng) {
+      placeMovePinDraftMarker(e.latlng.lat, e.latlng.lng);
+      return;
+    }
+    if (state.easyDropActive && e?.latlng && easyDraftMarker) {
+      state.easyLatLng = { lat: e.latlng.lat, lng: e.latlng.lng };
+      easyDraftMarker.setLatLng([e.latlng.lat, e.latlng.lng]);
+      refreshEasyPinGeocode(e.latlng.lat, e.latlng.lng);
+      return;
+    }
+    if (!state.bugPickOnMapActive || !e?.latlng) return;
+    placeBugFixDraftMarker(e.latlng.lat, e.latlng.lng);
+  });
   applyMapTiles();
-  if (navigator.permissions?.query) {
-    navigator.permissions.query({ name: "geolocation" }).then((st) => {
-      if (st.state === "granted") locateMe(true, false); // center once on load; follow only after tapping My dot
-    }).catch(() => {});
-  }
 }
 
 function applyMapTiles() {
@@ -952,16 +1288,49 @@ function applyMapTiles() {
   if (baseTileLayer) map.removeLayer(baseTileLayer);
   if (refTileLayer) map.removeLayer(refTileLayer);
 
-  const baseUrl = state.nightMap
-    ? "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-    : "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-  const refUrl = state.nightMap
-    ? "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
-    : "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+  if (state.satelliteMap) {
+    baseTileLayer = L.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, attribution: "Imagery &copy; Esri" }
+    ).addTo(map);
+    refTileLayer = L.tileLayer(
+      "https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+      { maxZoom: 19, opacity: 0.85 }
+    ).addTo(map);
+  } else {
+    const baseUrl = state.nightMap
+      ? "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+      : "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}";
+    const refUrl = state.nightMap
+      ? "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+      : "https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}";
+    baseTileLayer = L.tileLayer(baseUrl, { maxZoom: 19, attribution: "Tiles &copy; Esri" }).addTo(map);
+    refTileLayer = L.tileLayer(refUrl, { maxZoom: 19, opacity: 0.9 }).addTo(map);
+  }
 
-  baseTileLayer = L.tileLayer(baseUrl, { maxZoom: 18, attribution: "Tiles &copy; Esri" }).addTo(map);
-  refTileLayer = L.tileLayer(refUrl, { maxZoom: 18, opacity: 0.9 }).addTo(map);
   document.getElementById("mapStyleLabel").textContent = state.nightMap ? "Light Map" : "Night Map";
+  document.getElementById("satelliteBtn")?.classList.toggle("active-sat", state.satelliteMap);
+  document.getElementById("mapSatBtn")?.classList.toggle("active-sat", state.satelliteMap);
+  document.getElementById("easySatToggleBtn")?.classList.toggle("active-sat", state.satelliteMap);
+  document.getElementById("bugPickSatBtn")?.classList.toggle("active-sat", state.satelliteMap);
+  document.getElementById("movePinSatBtn")?.classList.toggle("active-sat", state.satelliteMap);
+  const satLabel = state.satelliteMap ? "🛰️ Street" : "🛰️ Satellite";
+  const topSatEl = document.getElementById("satelliteBtnLabel");
+  if (topSatEl) topSatEl.textContent = satLabel;
+  const mapSatEl = document.getElementById("mapSatBtn");
+  if (mapSatEl) mapSatEl.textContent = satLabel;
+  const easySatEl = document.getElementById("easySatToggleBtn");
+  if (easySatEl) easySatEl.textContent = satLabel;
+  const bugPickSatEl = document.getElementById("bugPickSatBtn");
+  if (bugPickSatEl) bugPickSatEl.textContent = satLabel;
+  const movePinSatEl = document.getElementById("movePinSatBtn");
+  if (movePinSatEl) movePinSatEl.textContent = satLabel;
+}
+
+function toggleSatelliteMode() {
+  state.satelliteMap = !state.satelliteMap;
+  localStorage.setItem(STORAGE_KEYS.satelliteMap, String(state.satelliteMap));
+  applyMapTiles();
 }
 
 function renderMapOverlays() {
@@ -977,7 +1346,7 @@ function renderMapOverlays() {
     const latLngs = [];
     if (route.origin) latLngs.push([route.origin.lat, route.origin.lng]);
     route.ordered.forEach((d) => latLngs.push([d.latitude, d.longitude]));
-    if (route.isLoop && latLngs.length >= 2) latLngs.push(latLngs[0]);
+    if (state.roundTrip && latLngs.length >= 2) latLngs.push(latLngs[0]);
     if (latLngs.length >= 2) {
       L.polyline(latLngs, { color: "#0e291f", weight: 8, opacity: 0.9 }).addTo(routeLayer);
       L.polyline(latLngs, { color: "#f6c453", weight: 4.5, opacity: 0.95 }).addTo(routeLayer);
@@ -988,7 +1357,6 @@ function renderMapOverlays() {
   const visibleList = filteredDisplays();
   const areaZones = computeAreaCheerZones(visibleList);
 
-  // Render Glowing Neighborhood / Area Star Zones
   areaZones.forEach((zone) => {
     L.circle([zone.lat, zone.lng], {
       radius: zone.radiusMeters,
@@ -1022,33 +1390,49 @@ function renderMapOverlays() {
 
   visibleList.forEach((d) => {
     const stopNum = stopIdxMap.get(d.id);
-    const carolerBell = isLocationPublic(d, uid) && (effectiveCarolersOverride(d) ?? effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS"));
+    const carolerBell = isLocationPublic(d, uid) && acceptsCarolers(d);
     const cheers = effectiveCheers(d);
     const tier = getCheerTier(cheers);
+    const worthCount = effectiveWorthCount(d);
+    const isStarSpot = worthCount >= 5 || tier.isStar;
+    const isEvent = effectiveListingType(d) === "event";
+    const isFreeEvent = d.isFree !== undefined ? Boolean(d.isFree) : d.admissionType !== "PAID";
+    const litInfo = getLiveCheckInStatus(d);
+    const isReportedUnlit = litInfo.status === "unlit";
+    const isLitDot = litInfo.status === "lit" ? `<span class="twinkle-pin-lit-dot" title="${escapeHtml(litInfo.text)}"></span>` : "";
+    const unlitCls = isReportedUnlit ? "twinkle-pin-unlit" : "";
     const isPulsing = state.livePulseIds.has(d.id);
 
     let bg = "#dc2626";
-    if (d.activeTonight === false) bg = "#6b7280";
+    if (d.activeTonight === false || isReportedUnlit) bg = "#6b7280";
     else if (stopNum) bg = "#f6c453";
-    else if (tier.id === "STAR") bg = "#facc15";
+    else if (isEvent) bg = isFreeEvent ? "#0f766e" : "#7c3aed";
+    else if (isStarSpot) bg = "#facc15";
     else if (tier.id === "RADIANT") bg = "#f59e0b";
     else if (tier.id === "WARM") bg = "#f97316";
     else if (d.listingCategory === "DRIVE_BY_CHEER") bg = "#0284c7";
-    else if (d.listingCategory === "BIG_DISPLAY") bg = "#16a34a";
-    else if (d.listingCategory === "TICKETED_ATTRACTION") bg = "#7c3aed";
-    else if (d.listingCategory === "SANTA_ACTIVITY") bg = "#db2777";
 
     let icon;
-    if (d.activeTonight !== false && tier.isStar) {
+    if (isEvent && !stopNum) {
+      const evSz = isStarSpot ? 30 : 27;
+      const evSymbol = isFreeEvent ? "&#127876;" : "&#127903;";
+      icon = L.divIcon({
+        className: "",
+        html: `<div class="twinkle-event-pin ${isStarSpot ? "twinkle-event-star" : ""} ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};width:${evSz}px;height:${evSz}px;">${evSymbol}${isLitDot}</div>`,
+        iconSize: [evSz, evSz],
+        iconAnchor: [evSz / 2, evSz / 2],
+      });
+    } else if (d.activeTonight !== false && !isReportedUnlit && isStarSpot) {
       const starSz = stopNum ? 36 : 32;
       const innerText = stopNum ? String(stopNum) : carolerBell ? "&#128276;" : "";
       icon = L.divIcon({
         className: "",
         html: `<div class="twinkle-star-pin ${isPulsing ? "live-pulse" : ""}" style="width:${starSz}px;height:${starSz}px;">
           <svg width="${starSz}" height="${starSz}" viewBox="0 0 24 24" aria-hidden="true">
-            <polygon points="12,1.8 15.2,8.3 22.4,9.3 17.2,14.4 18.4,21.5 12,18.1 5.6,21.5 6.8,14.4 1.6,9.3 8.8,8.3" fill="${bg}" stroke="#ffffff" stroke-width="1.6"/>
+            <polygon points="12,1.8 15.2,8.3 22.4,9.3 17.2,14.4 18.4,21.5 12,18.1 5.6,21.5 6.8,14.4 1.6,9.3 8.8,8.3" fill="${stopNum ? "#f6c453" : "#facc15"}" stroke="#ffffff" stroke-width="1.6"/>
           </svg>
           ${innerText ? `<span class="twinkle-star-label">${innerText}</span>` : ""}
+          ${isLitDot}
         </div>`,
         iconSize: [starSz, starSz],
         iconAnchor: [starSz / 2, starSz / 2],
@@ -1059,13 +1443,13 @@ function renderMapOverlays() {
       const textCol = stopNum ? "#1e1400" : "#ffffff";
       icon = L.divIcon({
         className: "",
-        html: `<div class="twinkle-pin ${isPulsing ? "live-pulse" : ""}" style="background:${bg};color:${textCol};width:${sz}px;height:${sz}px;">${label}</div>`,
+        html: `<div class="twinkle-pin ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};color:${textCol};width:${sz}px;height:${sz}px;position:relative;">${label}${isLitDot}</div>`,
         iconSize: [sz, sz],
         iconAnchor: [sz / 2, sz / 2],
       });
     }
 
-    const marker = L.marker([d.latitude, d.longitude], { icon, zIndexOffset: tier.isStar ? 180 : 0 }).addTo(markersLayer);
+    const marker = L.marker([d.latitude, d.longitude], { icon, zIndexOffset: isStarSpot ? 180 : isEvent ? 100 : 0 }).addTo(markersLayer);
     marker.on("click", () => {
       if (state.multiSelectMode) {
         toggleStopInRoute(d.id);
@@ -1081,19 +1465,328 @@ function renderMapOverlays() {
     L.polyline(trailPts, { color: "#38bdf8", weight: 3.5, opacity: 0.95 }).addTo(cruiseLayer);
   }
 
-  state.cruisePins.forEach((pin, idx) => {
-    const bg = pin.publishedDisplayId ? "#0284c7" : "#c026d3";
+  updateUserDotMarker();
+}
+
+// 3-Tap Easy Pin Drop Flow
+function setEasyMediaPreview(mediaObj) {
+  state.easyMedia = mediaObj || null;
+  state.easyPhotoBase64 = mediaObj?.imageBase64 || null;
+  const wrap = document.getElementById("easyPhotoPreviewWrap");
+  const img = document.getElementById("easyPhotoPreview");
+  const vid = document.getElementById("easyVideoPreview");
+  const lbl = document.getElementById("easyMediaFileLabel");
+  if (!mediaObj) {
+    if (img) img.src = "";
+    if (vid) {
+      vid.pause?.();
+      vid.removeAttribute("src");
+    }
+    img?.classList.remove("hidden");
+    vid?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    wrap?.classList.add("hidden");
+    return;
+  }
+  wrap?.classList.remove("hidden");
+  if (mediaObj.mediaType === "video") {
+    img?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    if (vid) {
+      vid.src = mediaObj.previewUrl || photoDataUrlFromBase64(mediaObj.imageBase64);
+      vid.classList.remove("hidden");
+    }
+  } else if (mediaObj.mediaType === "audio") {
+    img?.classList.remove("hidden");
+    vid?.classList.add("hidden");
+    if (img) img.src = photoDataUrlFromBase64(mediaObj.posterBase64);
+    if (lbl) {
+      lbl.textContent = `🎵 ${mediaObj.fileName || "Audio"}`;
+      lbl.classList.remove("hidden");
+    }
+  } else {
+    vid?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    if (img) {
+      img.src = mediaObj.previewUrl || photoDataUrlFromBase64(mediaObj.imageBase64);
+      img.classList.remove("hidden");
+    }
+  }
+}
+
+function clearEasyPinPhoto() {
+  setEasyMediaPreview(null);
+}
+
+function removeEasyDraftMarker() {
+  if (easyDraftMarker && map) {
+    map.removeLayer(easyDraftMarker);
+  }
+  easyDraftMarker = null;
+}
+
+async function reverseGeocodeOsm(lat, lng) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const addr = data.address || {};
+    const road = addr.road || addr.pedestrian || addr.residential || addr.hamlet || "";
+    const streetLine = [addr.house_number, road].filter(Boolean).join(" ") || data.display_name?.split(",")[0] || "";
+    const neighborhood = addr.suburb || addr.neighbourhood || addr.city || addr.town || "Neighborhood";
+    const cityState = [addr.city || addr.town || addr.village, addr.state].filter(Boolean).join(", ");
+    const formatted = [streetLine, cityState].filter(Boolean).join(", ") || data.display_name || "";
+    const streetOnlyRaw = road
+      ? [`Near ${road}`, cityState].filter(Boolean).join(", ")
+      : [neighborhood, cityState].filter(Boolean).join(", ") || "Public Street Spot";
+    return {
+      road,
+      streetLine,
+      neighborhood,
+      formatted: formatted.slice(0, 160),
+      streetOnly: streetOnlyRaw.slice(0, 160),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function geocodeOsm(query) {
+  try {
+    const res = await fetch(
+      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
+    );
+    if (!res.ok) return null;
+    const arr = await res.json();
+    if (!arr.length) return null;
+    return { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), label: arr[0].display_name };
+  } catch {
+    return null;
+  }
+}
+
+function updateEasyDisplayedAddress() {
+  const statusEl = document.getElementById("easyPinAddrStatus");
+  const full = state.easyFullAddress || (state.easyLatLng ? `${state.easyLatLng.lat.toFixed(5)}, ${state.easyLatLng.lng.toFixed(5)}` : "");
+  const street = state.easyStreetAddress || full;
+  state.easyAddress = state.easyStreetOnly ? street : full;
+  if (statusEl && state.easyLatLng) {
+    statusEl.textContent = state.easyStreetOnly
+      ? `📍 ${state.easyAddress} (GPS exact • house # hidden)`
+      : `📍 ${state.easyAddress}`;
+  }
+}
+
+async function refreshEasyPinGeocode(lat, lng) {
+  const statusEl = document.getElementById("easyPinAddrStatus");
+  const nameInput = document.getElementById("easyPinNameInput");
+  if (statusEl) statusEl.textContent = `Pinned at ${lat.toFixed(5)}, ${lng.toFixed(5)} • Looking up street...`;
+  const rev = await reverseGeocodeOsm(lat, lng);
+  if (!state.easyDropActive) return;
+  if (rev) {
+    state.easyFullAddress = rev.formatted || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    state.easyStreetAddress = rev.streetOnly || (rev.road ? `Near ${rev.road}` : state.easyFullAddress);
+    state.easyNeighborhood = rev.neighborhood || "Neighborhood";
+    const streetShort = (rev.road || rev.streetLine || "Nearby Street").trim();
+    const suggested = `Lights on ${streetShort}`.slice(0, 80);
+    const prevSuggested = state.easySuggestedTitle;
+    state.easySuggestedTitle = suggested;
+    updateEasyDisplayedAddress();
+    if (nameInput && (!nameInput.value.trim() || nameInput.value.trim() === prevSuggested)) {
+      nameInput.value = suggested;
+    }
+  } else {
+    state.easyFullAddress = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    state.easyStreetAddress = `Public Street (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+    state.easyNeighborhood = "Neighborhood";
+    state.easySuggestedTitle = "Lights on Nearby Street";
+    updateEasyDisplayedAddress();
+  }
+}
+
+function hasDriveBySafetyAck() {
+  try {
+    return sessionStorage.getItem("twinkle_safety_ack") === "1" || localStorage.getItem(`twinkle_safety_ack_${todayYmd()}`) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function requireDriveBySafetyCheck(onProceed) {
+  if (hasDriveBySafetyAck()) {
+    onProceed();
+    return;
+  }
+  state.pendingSafetyCallback = onProceed;
+  document.getElementById("driveBySafetyModal")?.classList.remove("hidden");
+}
+
+async function startEasyPinDrop() {
+  switchTab("explore");
+  // Obtain live GPS first (or immediate cached fix)
+  let pt = state.currentLocation;
+  if (!pt && navigator.geolocation) {
+    showToast("Finding your GPS spot...");
+    pt = await new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 7000 }
+      );
+    });
+  }
+  if (!pt && map) {
+    const center = map.getCenter();
+    pt = { lat: center.lat, lng: center.lng };
+    showToast("GPS unavailable — pin dropped at map center. Drag it onto the house!");
+  } else if (pt) {
+    handleGpsUpdate(pt.lat, pt.lng, false);
+  }
+  if (!pt) pt = { lat: DEFAULT_CENTER.lat, lng: DEFAULT_CENTER.lng };
+
+  state.easyDropActive = true;
+  state.easyLatLng = { lat: pt.lat, lng: pt.lng };
+  state.easySuggestedTitle = "";
+  state.easyDisplaySize = "MEDIUM";
+  state.easyStreetOnly = true;
+  state.easyFullAddress = "";
+  state.easyStreetAddress = "";
+  const streetCb = document.getElementById("easyStreetOnlyCb");
+  if (streetCb) streetCb.checked = true;
+  document.querySelectorAll("[data-easy-size]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.easySize === "MEDIUM");
+  });
+  clearEasyPinPhoto();
+  const nameInput = document.getElementById("easyPinNameInput");
+  if (nameInput) nameInput.value = "";
+
+  removeEasyDraftMarker();
+  if (map) {
     const icon = L.divIcon({
       className: "",
-      html: `<div class="twinkle-pin" style="background:${bg};width:28px;height:28px;">P${idx + 1}</div>`,
-      iconSize: [28, 28],
-      iconAnchor: [14, 14],
+      html: `<div class="twinkle-draft-pin" title="Drag me onto the house">&#128205;</div>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
     });
-    const m = L.marker([pin.latitude, pin.longitude], { icon }).addTo(cruiseLayer);
-    m.on("click", () => openCruisePinModal(pin.id));
-  });
+    easyDraftMarker = L.marker([pt.lat, pt.lng], { icon, draggable: true, zIndexOffset: 900 }).addTo(map);
+    easyDraftMarker.on("dragend", () => {
+      const pos = easyDraftMarker.getLatLng();
+      state.easyLatLng = { lat: pos.lat, lng: pos.lng };
+      refreshEasyPinGeocode(pos.lat, pos.lng);
+    });
+    // Offset map center slightly below center so the pin sits cleanly above the bottom sheet
+    map.setView([pt.lat, pt.lng], 18, { animate: true });
+    setTimeout(() => map.panBy([0, 95], { animate: true }), 180);
+  }
 
-  drawUserLocation();
+  const driveBanner = document.getElementById("easyDriveBanner");
+  if (driveBanner) {
+    driveBanner.textContent = `🚗 House #${state.driveStopIds.length + 1} in live drive`;
+    driveBanner.classList.toggle("hidden", !state.cruiseTrailActive);
+  }
+  document.getElementById("easyDropPinBtn")?.classList.add("hidden");
+  document.getElementById("easyPinSheet")?.classList.remove("hidden");
+  refreshEasyPinGeocode(pt.lat, pt.lng);
+}
+
+function closeEasyPinDrop() {
+  state.easyDropActive = false;
+  state.easyLatLng = null;
+  clearEasyPinPhoto();
+  removeEasyDraftMarker();
+  document.getElementById("easyPinSheet")?.classList.add("hidden");
+  if (!state.movePinContext && !state.bugPickOnMapActive) {
+    document.getElementById("easyDropPinBtn")?.classList.remove("hidden");
+  }
+}
+
+async function saveEasyPinHouse() {
+  if (!state.easyLatLng) return;
+  const typedTitle = document.getElementById("easyPinNameInput")?.value.trim() || "";
+  const rawTitle = typedTitle || state.easySuggestedTitle || "Holiday Light Display";
+  const title = (rawTitle.length >= 3 ? rawTitle : "Holiday Light Display").slice(0, 80);
+  const rawAddr = (state.easyAddress || `${state.easyLatLng.lat.toFixed(5)}, ${state.easyLatLng.lng.toFixed(5)}`).trim();
+  const addressLabel = (rawAddr.length >= 3 ? rawAddr : `${state.easyLatLng.lat.toFixed(5)}, ${state.easyLatLng.lng.toFixed(5)}`).slice(0, 160);
+  const neighborhood = (state.easyNeighborhood || "Neighborhood").trim();
+  const safeNeighborhood = (neighborhood.length >= 2 ? neighborhood : "Neighborhood").slice(0, 60);
+  const size = state.easyDisplaySize || "MEDIUM";
+  const litNowMs = Date.now();
+
+  const model = {
+    ownerId: viewerUid(),
+    visibility: "PUBLIC",
+    listingCategory: "DRIVE_BY_CHEER",
+    listingType: "residential",
+    displaySize: size,
+    worthTheDriveCount: 0,
+    lastLitAtMs: litNowMs,
+    title,
+    addressLabel,
+    neighborhood: safeNeighborhood,
+    latitude: state.easyLatLng.lat,
+    longitude: state.easyLatLng.lng,
+    viewingHours: "5:30 PM – 10:00 PM",
+    startHour24: 17,
+    endHour24: 22,
+    styleTag: size === "GRISWOLD" ? "WONDERLAND" : "CLASSIC_WARM",
+    description: size === "GRISWOLD"
+      ? "Griswold-level drive-by holiday light spectacle spotted on TwinkleMap."
+      : "Drive-by holiday light display spotted on TwinkleMap.",
+    approachOptions: ["VIEW_FROM_CAR"],
+    openChristmasEve: false,
+    openChristmasDay: false,
+    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    showLocationPublicly: true,
+    carolersOverride: false, // Always OFF unless homeowner turns it on
+    admissionType: "FREE",
+    isFree: true,
+    activeTonight: true,
+    kidFriendly: true,
+    walkThrough: false,
+    photoPreset: "CLASSIC",
+    cheerCount: 0,
+  };
+
+  const mediaPayload = state.easyMedia || state.easyPhotoBase64;
+  const savedLat = model.latitude;
+  const savedLng = model.longitude;
+  const savedId = await saveDisplayModel(model);
+  if (savedId) {
+    state.checkInsMap[savedId] = { ...(state.checkInsMap[savedId] || {}), lastLitAtMs: litNowMs };
+    writeJson(STORAGE_KEYS.checkIns, state.checkInsMap);
+  }
+  if (mediaPayload && savedId) {
+    await uploadPhotoForDisplay(savedId, mediaPayload, title);
+  }
+  closeEasyPinDrop();
+
+  if (state.cruiseTrailActive && savedId) {
+    if (!state.driveStopIds.includes(savedId)) {
+      state.driveStopIds = [...state.driveStopIds, savedId];
+    }
+    if (!state.selectedStopIds.includes(savedId) && state.selectedStopIds.length < 15) {
+      state.selectedStopIds = [...state.selectedStopIds, savedId];
+    }
+    persistActiveDrive();
+    renderAll();
+    map?.panTo([savedLat, savedLng], { animate: true });
+    showToast(`Saved #${state.driveStopIds.length}: "${title}" (Lit tonight)! Tap 📍 Drop a pin for the next house.`);
+    return;
+  }
+
+  renderAll();
+  map?.setView([savedLat, savedLng], 16, { animate: true });
+  openDetailModal(savedId);
+
+  if (!state.user) {
+    if (state.cloudEnabled) {
+      showToast("Saved & marked lit on your device! Sign in with Google to share live.");
+    } else {
+      showToast("Saved & marked lit on your device! Cloud sync shares pins live once connected.");
+    }
+  }
 }
 
 // Rendering UI Panels
@@ -1143,17 +1836,42 @@ function renderChips() {
     });
   });
 
+  const topRatedChip = document.getElementById("topRatedChip");
+  const isWorthFilter = state.activeFilter === "WORTH_DRIVE";
+  if (topRatedChip) {
+    topRatedChip.classList.toggle("active-worth", isWorthFilter);
+  }
+  const mapWorthBtn = document.getElementById("mapWorthFilterBtn");
+  if (mapWorthBtn) {
+    mapWorthBtn.classList.toggle("active-worth", isWorthFilter);
+  }
+
   const cruiseChip = document.getElementById("cruiseChip");
-  cruiseChip.classList.toggle("on", state.cruiseActive);
-  cruiseChip.textContent = state.cruiseActive
-    ? `Cruising (${state.cruisePins.length} pins)`
-    : "Cruise & Drop Pins";
+  cruiseChip.classList.toggle("on", state.cruiseTrailActive);
+  cruiseChip.textContent = state.cruiseTrailActive
+    ? `🔴 Saving Drive (${state.driveStopIds.length})`
+    : "🚗 Save My Drive";
 
   const multiChip = document.getElementById("multiSelectChip");
   multiChip.classList.toggle("active", state.multiSelectMode);
   multiChip.textContent = state.multiSelectMode
     ? `Picking Stops (${state.selectedStopIds.length})`
     : "Select Route Stops";
+
+  const activeFilterCount =
+    (state.activeFilter !== "ALL" ? 1 : 0) +
+    (state.dayFilter !== "ALL" ? 1 : 0) +
+    state.selectedTags.size;
+  const filterLabelEl = document.getElementById("filterToggleLabel");
+  if (filterLabelEl) {
+    filterLabelEl.textContent = activeFilterCount > 0 ? `Filters (${activeFilterCount})` : "Filters";
+  }
+  const menuDriveBtn = document.getElementById("menuSaveDriveBtn");
+  if (menuDriveBtn) {
+    menuDriveBtn.textContent = state.cruiseTrailActive
+      ? `🔴 Saving Drive (${state.driveStopIds.length}) — Pause`
+      : "🚗 Start Save My Drive";
+  }
 }
 
 function renderDisplaysList() {
@@ -1177,6 +1895,11 @@ function renderDisplaysList() {
       const eveDay = `${d.openChristmasEve ? "&#127769;" : ""}${d.openChristmasDay ? "&#127876;" : ""}`;
       const cheers = effectiveCheers(d);
       const tier = getCheerTier(cheers);
+      const worthCount = effectiveWorthCount(d);
+      const worthVoted = hasUserWorthVoted(d.id);
+      const litInfo = getLiveCheckInStatus(d);
+      const isEvent = effectiveListingType(d) === "event";
+      const sizeInfo = d.displaySize === "GRISWOLD" ? displaySizeBadge(d.displaySize) : null;
       const cardPhoto = getPrimaryPhotoSrc(d);
       const fallbackPhoto = getFallbackAssetForDisplay(d);
 
@@ -1187,7 +1910,10 @@ function renderDisplaysList() {
             <div>
               <div class="badges-row">
                 <span class="badge ${cat.cls}">${escapeHtml(cat.text)}</span>
-                ${tier.id !== "BASE" ? `<span class="badge ${tier.badgeCls}">${escapeHtml(tier.label)}</span>` : ""}
+                ${isEvent ? `<span class="badge badge-green">&#128197; Event</span>` : ""}
+                ${litInfo.status !== "unverified" ? `<span class="badge ${litInfo.badgeCls}">${litInfo.status === "lit" ? "&#128161;" : "&#127761;"} ${escapeHtml(litInfo.shortText)}</span>` : ""}
+                ${worthCount >= 5 ? `<span class="badge badge-star">&#9733; Top Pick</span>` : tier.id !== "BASE" ? `<span class="badge ${tier.badgeCls}">${escapeHtml(tier.label)}</span>` : ""}
+                ${sizeInfo ? `<span class="badge ${sizeInfo.cls}">${escapeHtml(sizeInfo.text)}</span>` : ""}
                 ${eveDay ? `<span class="badge badge-muted">${eveDay}</span>` : ""}
                 ${d.radioFrequency ? `<span class="badge badge-gold">${escapeHtml(d.radioFrequency)}</span>` : ""}
               </div>
@@ -1197,6 +1923,9 @@ function renderDisplaysList() {
           </div>
           <p class="muted">${escapeHtml(d.description)}</p>
           <div class="card-actions">
+            <button class="btn-sm btn-worth ${worthVoted ? "active-worth" : ""}" data-action="worth" data-id="${escapeHtml(d.id)}">
+              &#128663; Worth (${worthCount})
+            </button>
             <button class="btn-sm ${inRoute ? "btn-primary" : "btn-secondary"}" data-action="route" data-id="${escapeHtml(d.id)}">
               ${inRoute ? "In Route" : "+ Route"}
             </button>
@@ -1228,7 +1957,8 @@ function renderDisplaysList() {
       if (btn) {
         e.stopPropagation();
         const act = btn.dataset.action;
-        if (act === "route") toggleStopInRoute(id);
+        if (act === "worth") toggleWorthTheDrive(id);
+        else if (act === "route") toggleStopInRoute(id);
         else if (act === "fav") toggleFavorite(id);
         else if (act === "cheer") toggleCheer(id);
         return;
@@ -1245,29 +1975,160 @@ function renderDisplaysList() {
 function renderFloatingBars() {
   const cruiseBar = document.getElementById("cruiseFloatingBar");
   const routeBar = document.getElementById("routeFloatingBar");
+  const easyFab = document.getElementById("easyDropPinBtn");
   const hasRoute = state.selectedStopIds.length > 0;
+  const hasPausedDriveProgress = !state.cruiseTrailActive && (state.driveStopIds.length > 0 || state.cruiseTrail.length >= 2);
+  const showDriveBar = state.cruiseTrailActive || hasPausedDriveProgress;
 
-  cruiseBar.classList.toggle("hidden", !state.cruiseActive);
-  cruiseBar.classList.toggle("stacked", state.cruiseActive && hasRoute);
-  document.getElementById("cruiseStatusTitle").textContent =
-    `Cruising Live • ${state.cruisePins.length} ${state.cruisePins.length === 1 ? "pin" : "pins"}`;
-  document.getElementById("clearTrailBtn").classList.toggle("hidden", state.cruiseTrail.length < 2);
+  const hideBarsForPick = Boolean(state.movePinContext) || state.bugPickOnMapActive;
+  cruiseBar.classList.toggle("hidden", !showDriveBar || hideBarsForPick);
+  cruiseBar.classList.toggle("stacked", showDriveBar && hasRoute && !state.navActive);
+  document.getElementById("clearTrailBtn").classList.toggle("hidden", state.cruiseTrail.length < 2 && state.driveStopIds.length === 0);
+  const trailMiles = computeTrailMiles(state.cruiseTrail);
+  const stopCount = state.driveStopIds.length;
+  const titleEl = document.getElementById("cruiseStatusTitle");
+  const subEl = document.getElementById("cruiseStatusSub");
+  const stopBtnEl = document.getElementById("stopCruiseBtn");
+  if (titleEl) {
+    titleEl.textContent = state.cruiseTrailActive
+      ? `🔴 Saving Drive • ${stopCount} ${stopCount === 1 ? "house" : "houses"}`
+      : `🚗 Drive Paused • ${stopCount} ${stopCount === 1 ? "house" : "houses"}`;
+  }
+  if (subEl) {
+    subEl.textContent = stopCount > 0 || trailMiles > 0
+      ? `${trailMiles} mi recorded • Tap 📍 Drop a pin for the next house`
+      : "Tap 📍 Drop a pin to add houses in a row";
+  }
+  if (stopBtnEl) {
+    stopBtnEl.textContent = state.cruiseTrailActive ? "Pause" : "Resume";
+  }
 
-  routeBar.classList.toggle("hidden", !hasRoute);
+  routeBar.classList.toggle("hidden", !hasRoute || state.navActive || hideBarsForPick);
+  if (easyFab) {
+    easyFab.classList.toggle("hidden", state.easyDropActive || hideBarsForPick);
+    easyFab.classList.toggle("stacked", (hasRoute && !state.navActive) || showDriveBar);
+  }
   document.getElementById("routeCountBadge").textContent = String(state.selectedStopIds.length);
+  const mobileBadge = document.getElementById("routeCountBadgeMobile");
+  if (mobileBadge) mobileBadge.textContent = String(state.selectedStopIds.length);
   const route = computeRoute();
   if (route) {
     document.getElementById("floatingRouteTitle").textContent =
-      `${route.ordered.length} stop${route.ordered.length === 1 ? "" : "s"} in Evening Route`;
+      `${route.ordered.length} stop${route.ordered.length === 1 ? "" : "s"}${state.roundTrip ? " (Loop)" : ""}`;
     document.getElementById("floatingRouteSub").textContent =
-      route.ordered.length >= 2 || route.isLoop
-        ? `${route.totalMiles} mi${route.isLoop ? " loop" : ""} • ${route.driveMinutes} min drive (${route.totalMinutes} min total)`
+      route.ordered.length >= 2 || state.roundTrip
+        ? `${route.totalMiles} mi • ${route.driveMinutes} min drive (${route.totalMinutes} min total)`
         : "Add 1 more stop to optimize";
   }
 }
 
+function renderNamedCruises() {
+  const chipsEl = document.getElementById("namedCruisesChips");
+  if (!chipsEl) return;
+  const displays = allDisplays();
+  chipsEl.innerHTML = NAMED_CRUISES.map((c) => {
+    const count = getDisplaysForNamedCruise(c, displays).length;
+    const isActive = state.activeNamedCruiseId === c.id;
+    return `<button type="button" class="chip ${isActive ? "active" : ""}" data-named-cruise="${c.id}">
+      ${escapeHtml(c.label)} (${count})
+    </button>`;
+  }).join("");
+
+  chipsEl.querySelectorAll("[data-named-cruise]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cruise = NAMED_CRUISES.find((c) => c.id === btn.dataset.namedCruise);
+      if (!cruise) return;
+      const picks = getDisplaysForNamedCruise(cruise);
+      if (!picks.length) {
+        showToast(`No pins along ${cruise.label} yet — tap 📍 Drop a pin when you spot one!`);
+        return;
+      }
+      state.activeNamedCruiseId = cruise.id;
+      state.selectedStopIds = picks.slice(0, 15).map((d) => d.id);
+      renderAll();
+      showToast(`Loaded ${cruise.label} (${picks.length} ${picks.length === 1 ? "pin" : "pins"} in road order)!`);
+      if (map && picks.length) {
+        map.fitBounds(picks.map((d) => [d.latitude, d.longitude]), { padding: [48, 48], maxZoom: 15 });
+      }
+    });
+  });
+}
+
+function renderSavedDrivesCard() {
+  const card = document.getElementById("savedDrivesCard");
+  const listEl = document.getElementById("savedDrivesList");
+  if (!card || !listEl) return;
+  const drives = state.savedDrives || [];
+  card.classList.toggle("hidden", drives.length === 0);
+  if (!drives.length) return;
+  listEl.innerHTML = drives
+    .map(
+      (drv) => `
+      <div class="card card-header">
+        <div>
+          <strong>${escapeHtml(drv.name)}</strong>
+          <p class="muted">${drv.stopIds.length} ${drv.stopIds.length === 1 ? "house" : "houses"} &bull; ${Number(drv.miles || 0).toFixed(1)} mi${drv.synced ? " &bull; Cloud synced" : ""}</p>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn-sm btn-gold" data-nav-drive="${escapeHtml(drv.id)}">&#129517; Navigate</button>
+          <button type="button" class="btn-sm btn-primary" data-load-drive="${escapeHtml(drv.id)}">Load</button>
+          <button type="button" class="btn-sm btn-danger-outline" data-del-drive="${escapeHtml(drv.id)}">Delete</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  listEl.querySelectorAll("[data-nav-drive]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const drv = state.savedDrives.find((x) => x.id === btn.dataset.navDrive);
+      if (!drv) return;
+      state.activeNamedCruiseId = null;
+      state.selectedStopIds = drv.stopIds.slice(0, 15);
+      const stops = state.selectedStopIds
+        .map((id) => allDisplays().find((d) => d.id === id))
+        .filter(Boolean);
+      if (!stops.length) {
+        showToast("No stops left in this saved drive.");
+        return;
+      }
+      startInAppNavigation(stops, { roundTrip: state.roundTrip });
+    });
+  });
+
+  listEl.querySelectorAll("[data-load-drive]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const drv = state.savedDrives.find((x) => x.id === btn.dataset.loadDrive);
+      if (!drv) return;
+      state.activeNamedCruiseId = null;
+      state.selectedStopIds = drv.stopIds.slice(0, 15);
+      if (Array.isArray(drv.trail) && drv.trail.length >= 2) {
+        state.cruiseTrail = drv.trail;
+      }
+      renderAll();
+      showToast(`Loaded "${drv.name}"!`);
+      const stops = state.selectedStopIds
+        .map((id) => allDisplays().find((d) => d.id === id))
+        .filter(Boolean);
+      if (map && stops.length) {
+        switchTab("explore");
+        map.fitBounds(stops.map((s) => [s.latitude, s.longitude]), { padding: [48, 48], maxZoom: 15 });
+      }
+    });
+  });
+
+  listEl.querySelectorAll("[data-del-drive]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.savedDrives = state.savedDrives.filter((x) => x.id !== btn.dataset.delDrive);
+      writeJson(STORAGE_KEYS.savedDrives, state.savedDrives);
+      renderSavedDrivesCard();
+      showToast("Saved drive removed.");
+    });
+  });
+}
+
 function renderRoutePlanner() {
-  updateNamedCruiseChips();
+  renderNamedCruises();
+  renderSavedDrivesCard();
   const route = computeRoute();
   const summaryBox = document.getElementById("routeSummaryBox");
   const stopsList = document.getElementById("routeStopsList");
@@ -1276,42 +2137,41 @@ function renderRoutePlanner() {
   if (!route) {
     summaryBox.classList.add("hidden");
     exportRow.classList.add("hidden");
-    stopsList.innerHTML = `<div class="card"><p class="muted">No stops selected yet. Tap <strong>+ Route</strong> on any display or click <strong>Quick Nearby Tour</strong>.</p></div>`;
+    stopsList.innerHTML = `<div class="card"><p class="muted">No stops selected yet. Tap a <strong>Mandarin Cruise</strong> above, <strong>+ Route</strong> on any light display, or <strong>Quick Nearby Tour</strong>.</p></div>`;
     return;
   }
 
   summaryBox.classList.remove("hidden");
   summaryBox.innerHTML = `
-    <strong>Optimized Tour Summary</strong>
-    <p class="muted">${route.ordered.length} stops &bull; ~${route.totalMiles} miles${route.isLoop ? ` (loop, incl. ~${route.returnMiles} mi back to start)` : ""} &bull; ~${route.driveMinutes} min driving &bull; ~${route.totalMinutes} min total (with ${state.dwellMinutes} min/stop)</p>`;
+    <strong>${state.roundTrip ? "Evening Loop Summary" : "Optimized Tour Summary"}</strong>
+    <p class="muted">${route.ordered.length} stop${route.ordered.length === 1 ? "" : "s"}${state.roundTrip ? " + return leg" : ""} &bull; ~${route.totalMiles} miles &bull; ~${route.driveMinutes} min driving &bull; ~${route.totalMinutes} min total (with ${state.dwellMinutes} min/stop)</p>`;
 
-  stopsList.innerHTML = route.ordered
-    .map((d, idx) => {
-      const prev = idx === 0 ? (route.origin ? { latitude: route.origin.lat, longitude: route.origin.lng, title: "you" } : null) : route.ordered[idx - 1];
-      const leg = prev ? haversineMiles(prev.latitude, prev.longitude, d.latitude, d.longitude) : null;
-      const legText = leg === null ? "" : idx === 0 ? `${leg < 0.1 ? "<0.1" : leg.toFixed(1)} mi from you` : `${leg < 0.1 ? "<0.1" : leg.toFixed(1)} mi from previous stop`;
-      return `
+  const stopCards = route.ordered
+    .map(
+      (d, idx) => `
       <div class="card card-header">
         <div>
           <span class="badge badge-gold">Stop ${idx + 1}</span>
           <h3 class="card-title">${escapeHtml(d.title)}</h3>
           <p class="muted">${isLocationPublic(d, viewerUid()) ? escapeHtml(d.addressLabel) : "Address hidden by host"}</p>
-          ${legText ? `<p class="muted">${escapeHtml(legText)}</p>` : ""}
         </div>
         <button class="btn-sm btn-danger-outline" data-remove-stop="${escapeHtml(d.id)}">Remove</button>
-      </div>`;
-    })
-    .join("") +
-    (route.isLoop
-      ? `
-      <div class="card card-header">
+      </div>`
+    )
+    .join("");
+
+  const finishCard = state.roundTrip
+    ? `
+      <div class="card finish-stop-card card-header">
         <div>
-          <span class="badge badge-green">Finish</span>
-          <h3 class="card-title">Loop back to start</h3>
-          <p class="muted">~${route.returnMiles} mi from the last stop back to ${escapeHtml(route.startPoint.label)}</p>
+          <span class="badge badge-green">Finish &bull; Loop Back to Start</span>
+          <h3 class="card-title">${escapeHtml(route.finishLabel)}</h3>
+          <p class="muted">Return leg: ~${route.returnLegMiles} mi back to where you started</p>
         </div>
       </div>`
-      : "");
+    : "";
+
+  stopsList.innerHTML = stopCards + finishCard;
 
   stopsList.querySelectorAll("[data-remove-stop]").forEach((btn) => {
     btn.addEventListener("click", () => toggleStopInRoute(btn.dataset.removeStop));
@@ -1321,21 +2181,18 @@ function renderRoutePlanner() {
     exportRow.classList.remove("hidden");
     const coords = route.ordered.map((d) => `${d.latitude},${d.longitude}`);
     const originParam = route.origin ? `${route.origin.lat},${route.origin.lng}` : coords[0];
-    // Loop: destination is the start point again. With a GPS origin every
-    // stop is a waypoint; without one, stop 1 is both origin and final
-    // destination, so waypoints are stops 2..n. Non-loop waypoints are the
-    // stops between origin and final destination (no duplicated origin).
-    const dest = route.isLoop ? originParam : coords[coords.length - 1];
-    const waypointList = route.isLoop
-      ? route.origin
-        ? coords
-        : coords.slice(1)
-      : route.origin
-        ? coords.slice(0, -1)
-        : coords.slice(1, -1);
-    const waypoints = waypointList.join("|");
+    let dest;
+    let waypointsArr;
+    if (state.roundTrip) {
+      dest = originParam;
+      waypointsArr = route.origin ? coords : coords.slice(1);
+    } else {
+      dest = coords[coords.length - 1];
+      waypointsArr = route.origin ? coords.slice(0, -1) : coords.slice(1, -1);
+    }
+    const waypoints = waypointsArr.join("|");
     const gUrl = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(originParam)}&destination=${encodeURIComponent(dest)}${waypoints ? `&waypoints=${encodeURIComponent(waypoints)}` : ""}&travelmode=driving`;
-    const aUrl = `https://maps.apple.com/?daddr=${encodeURIComponent(coords[0])}`;
+    const aUrl = `https://maps.apple.com/?daddr=${encodeURIComponent(dest)}`;
     document.getElementById("googleMapsLink").href = gUrl;
     document.getElementById("appleMapsLink").href = aUrl;
   }
@@ -1344,6 +2201,16 @@ function renderRoutePlanner() {
 function renderSavedTab() {
   const uid = viewerUid();
   const mine = allDisplays().filter((d) => !d.showcaseSeed && d.ownerId === uid);
+  const unsynced = state.userLocalDisplays.filter((d) => String(d.id || "").startsWith("local_"));
+  const unsyncedCard = document.getElementById("unsyncedCloudCard");
+  if (unsyncedCard) {
+    unsyncedCard.classList.toggle("hidden", unsynced.length === 0);
+    const titleEl = document.getElementById("unsyncedCloudTitle");
+    if (titleEl) {
+      titleEl.textContent = `${unsynced.length} ${unsynced.length === 1 ? "pin" : "pins"} saved on this device`;
+    }
+  }
+
   const myEl = document.getElementById("myListingsContainer");
   myEl.innerHTML = mine.length
     ? mine
@@ -1361,32 +2228,13 @@ function renderSavedTab() {
         </div>`
         )
         .join("")
-    : `<p class="muted">You haven't added any displays or Drive-By Cheers yet.</p>`;
+    : `<p class="muted">You haven't dropped or added any houses yet. Tap <strong>&#128205; Drop a pin</strong> on the map!</p>`;
 
   myEl.querySelectorAll("[data-edit-id]").forEach((b) =>
     b.addEventListener("click", () => startEditingDisplay(b.dataset.editId))
   );
   myEl.querySelectorAll("[data-del-id]").forEach((b) =>
     b.addEventListener("click", () => deleteDisplay(b.dataset.delId))
-  );
-
-  const pinsEl = document.getElementById("myCruisePinsContainer");
-  pinsEl.innerHTML = state.cruisePins.length
-    ? state.cruisePins
-        .map(
-          (p, i) => `
-        <div class="card card-header">
-          <div>
-            <strong>Pin #${i + 1}: ${escapeHtml(p.title)}</strong>
-            <p class="muted">${escapeHtml(p.addressLabel)} ${p.note ? "• " + escapeHtml(p.note) : ""}</p>
-          </div>
-          <button class="btn-sm btn-secondary" data-open-pin="${escapeHtml(p.id)}">Inspect / Share</button>
-        </div>`
-        )
-        .join("")
-    : `<p class="muted">No dropped cruise pins yet. Activate <strong>Cruise & Drop Pins</strong> on the Explore map!</p>`;
-  pinsEl.querySelectorAll("[data-open-pin]").forEach((b) =>
-    b.addEventListener("click", () => openCruisePinModal(b.dataset.openPin))
   );
 
   const favList = allDisplays().filter((d) => state.favorites.has(d.id));
@@ -1429,49 +2277,69 @@ function renderSavedTab() {
   );
 }
 
-// Modals
-function ensureModalPhotoSubscription(displayId) {
-  if (state.subscribedPhotoDisplayId === displayId) return;
-  if (state.photoUnsubscribe) {
-    state.photoUnsubscribe();
-    state.photoUnsubscribe = null;
-  }
-  state.subscribedPhotoDisplayId = displayId;
-  if (state.cloudEnabled && state.user && state.firebaseApi?.subscribePhotos) {
-    state.photoUnsubscribe = state.firebaseApi.subscribePhotos(displayId, (photos) => {
+// Modals & Real Photos
+function ensureCloudPhotoSubscription(displayId) {
+  if (!displayId || String(displayId).startsWith("local_") || state.cloudPhotoUnsubs.has(displayId)) return;
+  if (state.cloudEnabled && state.firebaseApi?.subscribePhotos) {
+    const unsub = state.firebaseApi.subscribePhotos(displayId, (photos) => {
       state.cloudPhotosByDisplay[displayId] = photos;
+      renderDisplaysList();
       if (state.activeDetailId === displayId && !document.getElementById("detailModal").classList.contains("hidden")) {
         openDetailModal(displayId);
-      } else {
-        renderDisplaysList();
       }
     });
+    if (unsub) state.cloudPhotoUnsubs.set(displayId, unsub);
   }
 }
 
-async function uploadPhotoForDisplay(displayId, rawBase64, caption = "") {
+async function uploadPhotoForDisplay(displayId, rawOrMedia, caption = "") {
   const uid = viewerUid();
   const displayName = (state.user?.displayName || "Twinkle Explorer").trim().slice(0, 60) || "Twinkle Explorer";
-  const cleanCaption = String(caption || "").trim().slice(0, 120);
+  const mediaObj =
+    rawOrMedia && typeof rawOrMedia === "object"
+      ? rawOrMedia
+      : { mediaType: "image", imageBase64: rawOrMedia, posterBase64: rawOrMedia };
+  const isVid = mediaObj.mediaType === "video";
+  const isAud = mediaObj.mediaType === "audio";
+  const cleanCaption = String(
+    isVid ? `🎥 ${caption || "Video"}` : isAud ? `🎵 ${caption || "Audio"}` : caption || ""
+  )
+    .trim()
+    .slice(0, 120);
+  const cloudPayloadBase64 = mediaObj.imageBase64 || mediaObj.posterBase64;
 
-  if (state.cloudEnabled && state.user && state.firebaseApi?.uploadPhoto && !String(displayId).startsWith("local_")) {
+  let uploadedCloudOk = false;
+  if (
+    state.cloudEnabled &&
+    state.user &&
+    state.firebaseApi?.uploadPhoto &&
+    !String(displayId).startsWith("local_") &&
+    cloudPayloadBase64
+  ) {
     try {
-      await state.firebaseApi.uploadPhoto(displayId, displayName, cleanCaption, rawBase64);
+      await state.firebaseApi.uploadPhoto(displayId, displayName, cleanCaption, cloudPayloadBase64);
+      uploadedCloudOk = true;
       pulseDisplays([displayId]);
-      showToast("Real display photo uploaded & shared!");
-      return;
+      if (!isVid && !isAud) {
+        showToast("Real display photo uploaded & shared!");
+        return;
+      }
     } catch (err) {
-      console.warn("Cloud photo upload fallback:", err);
+      console.warn("Cloud media upload fallback:", err);
     }
   }
 
+  // Keep full video/audio locally in localPhotosByDisplay + IndexedDB if large or local-only
   const entry = {
     id: "photo_" + Math.random().toString(36).slice(2, 11),
     displayId,
     uploaderId: uid,
     uploaderName: displayName,
     caption: cleanCaption,
-    imageBase64: rawBase64,
+    mediaType: mediaObj.mediaType || "image",
+    localMediaId: mediaObj.localMediaId || null,
+    posterBase64: mediaObj.posterBase64 || null,
+    imageBase64: cloudPayloadBase64,
     createdAtMs: Date.now(),
   };
   const existing = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
@@ -1479,10 +2347,15 @@ async function uploadPhotoForDisplay(displayId, rawBase64, caption = "") {
   writeJson(STORAGE_KEYS.photos, state.localPhotosByDisplay);
   broadcastLocalSync("photo_added");
   pulseDisplays([displayId]);
-  showToast("Real display photo added!");
+  showToast(uploadedCloudOk ? "Video/media saved & shared!" : "Photo/video saved on device!");
 }
 
 async function removePhotoFromDisplay(displayId, photoId) {
+  const existing = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
+  const target = existing.find((p) => p.id === photoId);
+  if (target?.localMediaId) {
+    await deleteMediaBlobFromIdb(target.localMediaId);
+  }
   if (state.cloudEnabled && state.user && state.firebaseApi?.deletePhoto) {
     try {
       await state.firebaseApi.deletePhoto(displayId, photoId);
@@ -1490,7 +2363,6 @@ async function removePhotoFromDisplay(displayId, photoId) {
       // Also clear local mirror below
     }
   }
-  const existing = Array.isArray(state.localPhotosByDisplay[displayId]) ? state.localPhotosByDisplay[displayId] : [];
   state.localPhotosByDisplay[displayId] = existing.filter((p) => p.id !== photoId);
   writeJson(STORAGE_KEYS.photos, state.localPhotosByDisplay);
   if (Array.isArray(state.cloudPhotosByDisplay[displayId])) {
@@ -1499,14 +2371,61 @@ async function removePhotoFromDisplay(displayId, photoId) {
   broadcastLocalSync("photo_deleted");
   renderDisplaysList();
   if (state.activeDetailId === displayId) openDetailModal(displayId);
-  showToast("Photo removed.");
+  showToast("Media removed.");
 }
 
-function openPhotoLightbox(display, photo) {
+async function openPhotoLightbox(display, photo) {
   state.activeLightboxPhoto = { display, photo };
+  if (state.activeLightboxBlobUrl) {
+    URL.revokeObjectURL(state.activeLightboxBlobUrl);
+    state.activeLightboxBlobUrl = null;
+  }
   const img = document.getElementById("lightboxImg");
-  img.src = photoDataUrlFromBase64(photo.imageBase64);
-  img.alt = photo.caption || display.title;
+  const vid = document.getElementById("lightboxVideo");
+  const aud = document.getElementById("lightboxAudio");
+  const head = document.getElementById("lightboxHeading");
+
+  img?.classList.add("hidden");
+  vid?.classList.add("hidden");
+  aud?.classList.add("hidden");
+  vid?.pause?.();
+  aud?.pause?.();
+
+  let blobUrl = null;
+  if (photo.localMediaId) {
+    const blob = await getMediaBlobFromIdb(photo.localMediaId);
+    if (blob) {
+      blobUrl = URL.createObjectURL(blob);
+      state.activeLightboxBlobUrl = blobUrl;
+    }
+  }
+
+  const raw = String(photo.imageBase64 || "");
+  if (isVideoMedia(photo) && (blobUrl || raw.startsWith("data:video/"))) {
+    if (head) head.textContent = "Location Video";
+    if (vid) {
+      vid.src = blobUrl || raw;
+      vid.classList.remove("hidden");
+    }
+  } else if (isAudioMedia(photo) && (blobUrl || raw.startsWith("data:audio/"))) {
+    if (head) head.textContent = "Location Audio";
+    if (img && photo.posterBase64) {
+      img.src = photoDataUrlFromBase64(photo.posterBase64);
+      img.classList.remove("hidden");
+    }
+    if (aud) {
+      aud.src = blobUrl || raw;
+      aud.classList.remove("hidden");
+    }
+  } else {
+    if (head) head.textContent = "Location Photo";
+    if (img) {
+      img.src = getThumbnailSrcForMedia(photo);
+      img.alt = photo.caption || display.title;
+      img.classList.remove("hidden");
+    }
+  }
+
   const capEl = document.getElementById("lightboxCaption");
   if (photo.caption) {
     capEl.textContent = photo.caption;
@@ -1517,21 +2436,204 @@ function openPhotoLightbox(display, photo) {
   document.getElementById("lightboxMeta").textContent = `Shared by ${photo.uploaderName || "Community"}`;
   const uid = viewerUid();
   const canDelete = photo.uploaderId === uid || display.ownerId === uid;
-  const delBtn = document.getElementById("lightboxDeleteBtn");
-  delBtn.classList.toggle("hidden", !canDelete);
+  document.getElementById("lightboxDeleteBtn").classList.toggle("hidden", !canDelete);
   document.getElementById("photoLightboxModal").classList.remove("hidden");
 }
 
 function closePhotoLightbox() {
   state.activeLightboxPhoto = null;
+  const vid = document.getElementById("lightboxVideo");
+  const aud = document.getElementById("lightboxAudio");
+  if (vid) {
+    vid.pause?.();
+    vid.removeAttribute("src");
+  }
+  if (aud) {
+    aud.pause?.();
+    aud.removeAttribute("src");
+  }
+  if (state.activeLightboxBlobUrl) {
+    URL.revokeObjectURL(state.activeLightboxBlobUrl);
+    state.activeLightboxBlobUrl = null;
+  }
   document.getElementById("photoLightboxModal").classList.add("hidden");
+}
+
+function stopLiveCameraInPicker() {
+  if (state.liveCamRecorder) {
+    try {
+      state.liveCamRecorder.onstop = null;
+      if (state.liveCamRecorder.state === "recording") {
+        state.liveCamRecorder.stop();
+      }
+    } catch {
+      // Ignore stop error
+    }
+    state.liveCamRecorder = null;
+  }
+  state.liveCamChunks = [];
+  if (state.liveCamStream) {
+    state.liveCamStream.getTracks().forEach((track) => track.stop());
+    state.liveCamStream = null;
+  }
+  const camVid = document.getElementById("liveCameraVideo");
+  if (camVid) camVid.srcObject = null;
+  document.getElementById("liveCameraPanel")?.classList.add("hidden");
+  const recBtn = document.getElementById("liveRecordVideoBtn");
+  if (recBtn) recBtn.textContent = "🎥 Start Video";
+  const statusEl = document.getElementById("liveCamStatus");
+  if (statusEl) statusEl.textContent = "Point camera at the lights, then snap or record.";
+}
+
+function openMediaPicker(target) {
+  state.mediaPickerTarget = target || { type: "easy" };
+  stopLiveCameraInPicker();
+  const titleEl = document.getElementById("mediaPickerHeading");
+  if (titleEl) {
+    titleEl.textContent = target?.title ? `Add Media for ${target.title}` : "Add Photo or Video";
+  }
+  document.getElementById("mediaPickerModal")?.classList.remove("hidden");
+}
+
+function closeMediaPicker() {
+  stopLiveCameraInPicker();
+  state.mediaPickerTarget = null;
+  document.getElementById("mediaPickerModal")?.classList.add("hidden");
+}
+
+async function deliverPickedMediaFile(file) {
+  if (!file) return;
+  const target = state.mediaPickerTarget || { type: "easy" };
+  try {
+    const mediaObj = await processMediaFile(file);
+    if (target.type === "form") {
+      setFormMediaPreview(mediaObj);
+      closeMediaPicker();
+      return;
+    }
+    if (target.type === "display" && target.displayId) {
+      closeMediaPicker();
+      await uploadPhotoForDisplay(target.displayId, mediaObj, target.title || "");
+      state.justUploadedDisplayId = target.displayId;
+      renderDisplaysList();
+      if (
+        state.activeDetailId === target.displayId &&
+        !document.getElementById("detailModal")?.classList.contains("hidden")
+      ) {
+        openDetailModal(target.displayId);
+      }
+      return;
+    }
+    setEasyMediaPreview(mediaObj);
+    closeMediaPicker();
+    showToast("Media attached! Tap 📍 Move Pin if you want to adjust the pin spot.");
+  } catch (err) {
+    showToast(err?.message || "Could not process selected photo or video.");
+  }
+}
+
+async function startLiveCameraInPicker() {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    showToast("Live camera not supported here — tap Take Photo or Record Video above.");
+    return;
+  }
+  if (state.liveCamStream) {
+    document.getElementById("liveCameraPanel")?.classList.remove("hidden");
+    return;
+  }
+  try {
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: true,
+      });
+    } catch {
+      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
+    state.liveCamStream = stream;
+    const camVid = document.getElementById("liveCameraVideo");
+    if (camVid) {
+      camVid.srcObject = stream;
+      camVid.play?.().catch(() => {});
+    }
+    document.getElementById("liveCameraPanel")?.classList.remove("hidden");
+  } catch {
+    showToast("Camera permission needed — or use Take Photo / Files above.");
+  }
+}
+
+async function snapLiveCameraPhoto() {
+  const camVid = document.getElementById("liveCameraVideo");
+  if (!camVid || !camVid.videoWidth || !camVid.videoHeight) {
+    showToast("Camera is warming up — try again in a second.");
+    return;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = camVid.videoWidth;
+  canvas.height = camVid.videoHeight;
+  canvas.getContext("2d").drawImage(camVid, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.9));
+  if (!blob) {
+    showToast("Could not snap photo from live camera.");
+    return;
+  }
+  const file = new File([blob], `twinkle-photo-${Date.now()}.jpg`, { type: "image/jpeg" });
+  await deliverPickedMediaFile(file);
+}
+
+function toggleLiveCameraRecording() {
+  const recBtn = document.getElementById("liveRecordVideoBtn");
+  const statusEl = document.getElementById("liveCamStatus");
+  if (state.liveCamRecorder && state.liveCamRecorder.state === "recording") {
+    if (recBtn) recBtn.textContent = "🎥 Start Video";
+    if (statusEl) statusEl.textContent = "Saving video...";
+    state.liveCamRecorder.stop();
+    return;
+  }
+  if (!state.liveCamStream || typeof MediaRecorder === "undefined") {
+    showToast("Video recording unavailable in this browser — use Record Video above.");
+    return;
+  }
+  const candidates = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4",
+  ];
+  const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported?.(m)) || "";
+  state.liveCamChunks = [];
+  let recorder;
+  try {
+    recorder = new MediaRecorder(state.liveCamStream, mimeType ? { mimeType } : undefined);
+  } catch {
+    recorder = new MediaRecorder(state.liveCamStream);
+  }
+  state.liveCamRecorder = recorder;
+  recorder.ondataavailable = (ev) => {
+    if (ev.data && ev.data.size > 0) state.liveCamChunks.push(ev.data);
+  };
+  recorder.onstop = async () => {
+    const chunks = state.liveCamChunks;
+    const blobType = recorder.mimeType || mimeType || "video/webm";
+    const ext = blobType.includes("mp4") ? "mp4" : "webm";
+    state.liveCamRecorder = null;
+    state.liveCamChunks = [];
+    if (!chunks.length) return;
+    const blob = new Blob(chunks, { type: blobType });
+    const file = new File([blob], `twinkle-video-${Date.now()}.${ext}`, { type: blobType });
+    await deliverPickedMediaFile(file);
+  };
+  recorder.start(250);
+  if (recBtn) recBtn.textContent = "⏹ Stop Video";
+  if (statusEl) statusEl.textContent = "Recording... tap Stop Video when finished.";
 }
 
 function openDetailModal(id) {
   const d = allDisplays().find((x) => x.id === id);
   if (!d) return;
   state.activeDetailId = id;
-  ensureModalPhotoSubscription(id);
+  ensureCloudPhotoSubscription(id);
   const uid = viewerUid();
   const isPublic = isLocationPublic(d, uid);
   const cat = categoryBadge(d.listingCategory);
@@ -1552,11 +2654,9 @@ function openDetailModal(id) {
   imgEl.src = getPrimaryPhotoSrc(d);
   imgEl.alt = `${d.title} holiday display photo`;
 
-  const communityUnlocked = Boolean(!state.cloudEnabled || state.user || d.showcaseSeed);
   const approaches = effectiveApproachOptions(d).map((a) => APPROACH_LABELS[a] || a);
   const rawTags = effectiveCommunityTags(d);
   const tags = rawTags.map((t) => TAG_LABELS[t] || t);
-  const hasFreePantry = rawTags.includes("PANTRY_STOCKED") || rawTags.includes("LITTLE_FREE_LIBRARY");
   const ownerFlag = isHomeOwner(d, uid);
   const onSiteFlag = isWithinExactLocation(state.currentLocation, d.latitude, d.longitude);
   const canToggleCarol = ownerFlag || onSiteFlag;
@@ -1566,20 +2666,71 @@ function openDetailModal(id) {
   const inRoute = state.selectedStopIds.includes(d.id);
   const cheers = effectiveCheers(d);
   const tier = getCheerTier(cheers);
+  const worthCount = effectiveWorthCount(d);
+  const worthVoted = hasUserWorthVoted(d.id);
+  const litInfo = getLiveCheckInStatus(d);
+  const votedLitToday = hasUserCheckInToday(d.id, "lit");
+  const votedUnlitToday = hasUserCheckInToday(d.id, "unlit");
+  const isEvent = effectiveListingType(d) === "event";
+  const isFreeEvent = d.isFree !== undefined ? Boolean(d.isFree) : d.admissionType !== "PAID";
+  const eventLinkUrl = (d.eventUrl || d.bookingUrl || "").trim();
+  const safeEventLink = /^https?:\/\//i.test(eventLinkUrl) ? eventLinkUrl : "";
+  const dateRangeText =
+    d.startDate && d.endDate
+      ? `${formatEventDateLabel(d.startDate)} – ${formatEventDateLabel(d.endDate)}`
+      : d.endDate
+        ? `Through ${formatEventDateLabel(d.endDate)}`
+        : "Nightly Holiday Season";
+  const sizeBadge = displaySizeBadge(d.displaySize);
   const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(d.latitude + "," + d.longitude)}`;
+  const shareDisplayUrl = `${APP_PUBLIC_URL}/?display=${encodeURIComponent(d.id)}`;
 
   document.getElementById("detailBody").innerHTML = `
-    ${d.listingCategory === "DRIVE_BY_CHEER" ? `<p class="info-callout"><strong>Drive-By Cheer Spot:</strong> Pinned by an admiring passerby for curbside street viewing. Please stay in your vehicle or on public sidewalks and respect private property.</p>` : ""}
+    <div class="checkin-box">
+      <div class="checkin-header">
+        <strong>Tonight's Live Status</strong>
+        <span class="badge ${litInfo.badgeCls}">${litInfo.status === "lit" ? "&#128161;" : litInfo.status === "unlit" ? "&#127761;" : "&#8987;"} ${escapeHtml(litInfo.text)}</span>
+      </div>
+      <div class="checkin-actions-row">
+        <button type="button" class="checkin-btn ${votedLitToday ? "active-lit" : ""}" id="modalLitBtn">
+          &#128161; Lit Tonight
+        </button>
+        <button type="button" class="checkin-btn ${votedUnlitToday ? "active-unlit" : ""}" id="modalUnlitBtn">
+          &#127761; Lights Off
+        </button>
+      </div>
+    </div>
+
+    ${
+      isEvent || safeEventLink || d.startDate || d.endDate
+        ? `<div class="event-schedule-box">
+            <div class="checkin-header">
+              <strong>&#128197; Schedule &amp; Info</strong>
+              <span class="badge ${isFreeEvent ? "badge-green" : "badge-gold"}">${escapeHtml(d.ticketPriceLabel || (isFreeEvent ? "Free Admission" : "Paid / Ticketed"))}</span>
+            </div>
+            <div class="event-schedule-grid">
+              <div><strong>Dates:</strong> ${escapeHtml(dateRangeText)}</div>
+              <div><strong>Hours:</strong> ${escapeHtml(d.hoursText || d.viewingHours || "5:30 PM – 10:00 PM")}</div>
+            </div>
+            ${
+              safeEventLink
+                ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${escapeHtml(safeEventLink)}">&#127903; Tickets, Hours &amp; Weather Info</a>`
+                : ""
+            }
+          </div>`
+        : ""
+    }
+
+    ${d.listingCategory === "DRIVE_BY_CHEER" ? `<p class="info-callout"><strong>Drive-By Cheer Spot:</strong> Admire from the public street and respect neighbors' private property.</p>` : ""}
     <div class="badges-row">
       <span class="badge ${tier.badgeCls}">${escapeHtml(cheerProgressLabel(cheers))}</span>
-      ${d.photoUrl && !photos.length ? `<span class="badge badge-muted">Landmark Photo</span>` : ""}
-      ${photos.length ? `<span class="badge badge-green">${photos.length} Community Photo${photos.length === 1 ? "" : "s"}</span>` : ""}
+      ${worthCount >= 5 ? `<span class="badge badge-star">&#9733; Top Rated (${worthCount} Worth the Drive)</span>` : ""}
+      ${sizeBadge ? `<span class="badge ${sizeBadge.cls}">${escapeHtml(sizeBadge.text)}</span>` : ""}
+      ${photos.length ? `<span class="badge badge-green">${photos.length} Real Photo${photos.length === 1 ? "" : "s"}</span>` : d.photoUrl ? `<span class="badge badge-muted">Official / Landmark Photo</span>` : ""}
     </div>
-    <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.viewingHours || "5:30 PM – 10:00 PM")}</p>
-    ${formatDistanceFromUser(d) ? `<p><strong>Distance:</strong> ${escapeHtml(formatDistanceFromUser(d))}</p>` : `<p class="muted">Tap My dot to see how far this is from you.</p>`}
-    ${formatRouteLegDistance(d) ? `<p><strong>Route:</strong> ${escapeHtml(formatRouteLegDistance(d))}</p>` : ""}
-    <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host (location opt-in unchecked)"}</p>
-    <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Approach status hidden by host"}</p>
+    <p><strong>Area:</strong> ${escapeHtml(d.neighborhood)} &bull; <strong>Hours:</strong> ${escapeHtml(d.hoursText || d.viewingHours || "5:30 PM – 10:00 PM")}</p>
+    <p><strong>Address:</strong> ${isPublic ? escapeHtml(d.addressLabel) : "Address hidden by host"}</p>
+    <p><strong>Approach:</strong> ${isPublic ? (approaches.length ? escapeHtml(approaches.join(" • ")) : "View from the car") : "Hidden by host"}</p>
     ${d.radioFrequency ? `<p><strong>FM Radio:</strong> ${escapeHtml(d.radioFrequency)}</p>` : ""}
     <p>${escapeHtml(d.description)}</p>
     ${d.parkingTip ? `<p class="muted"><strong>Parking &amp; Tips:</strong> ${escapeHtml(d.parkingTip)}</p>` : ""}
@@ -1588,84 +2739,119 @@ function openDetailModal(id) {
     <div class="photo-gallery-section">
       <div class="photo-gallery-header">
         <div>
-          <strong>Real Location Photos</strong>
-          <div class="muted">No photos of children. Outdoor light displays only.</div>
+          <strong>Real Location Photos &amp; Videos</strong>
+          <div class="muted">Take a photo/video or upload from files. No photos of children.</div>
         </div>
-        <label class="btn-sm btn-secondary photo-upload-label" for="modalPhotoUploadInput">
-          + Add Real Photo
-          <input type="file" id="modalPhotoUploadInput" accept="image/*" class="hidden" />
-        </label>
+        <button type="button" class="btn-sm btn-secondary" id="modalAddMediaBtn">
+          &#128248; Add Photo / Video
+        </button>
       </div>
+      ${
+        state.justUploadedDisplayId === d.id && isPublic
+          ? `<div class="post-photo-move-banner">
+              <div>
+                <strong>&#10024; Photo/video added!</strong>
+                <div class="muted">Want to move the pin onto the exact lights or house?</div>
+              </div>
+              <button type="button" class="btn-sm btn-gold" id="modalPostUploadMoveBtn">&#128205; Move Pin</button>
+            </div>`
+          : ""
+      }
       ${
         photos.length
           ? `<div class="photo-gallery-strip">${photos
-              .map(
-                (p, idx) => `
-              <button type="button" class="photo-thumb-btn" data-photo-idx="${idx}" aria-label="View uploaded photo ${idx + 1}">
-                <img src="${escapeHtml(photoDataUrlFromBase64(p.imageBase64))}" alt="${escapeHtml(p.caption || d.title)}" />
-              </button>`
-              )
+              .map((p, idx) => {
+                const thumbSrc = getThumbnailSrcForMedia(p, getFallbackAssetForDisplay(d));
+                const badge = isVideoMedia(p) ? `<span class="photo-thumb-video-badge">&#9654; Video</span>` : isAudioMedia(p) ? `<span class="photo-thumb-video-badge">&#127925;</span>` : "";
+                return `
+              <button type="button" class="photo-thumb-btn" data-photo-idx="${idx}" aria-label="View uploaded media ${idx + 1}">
+                <img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(p.caption || d.title)}" />
+                ${badge}
+              </button>`;
+              })
               .join("")}</div>`
           : `<p class="muted">${
               d.photoUrl
-                ? "Showing verified public landmark photo above. Visitors and hosts can also upload night-time photos here!"
-                : "No real photos uploaded for this home yet. Be the first to snap the lights!"
+                ? "Showing official landmark photo above. Tap Add Photo / Video to share your lights!"
+                : "No real photos or videos uploaded yet. Tap Add Photo / Video!"
             }</p>`
       }
     </div>
 
-    <div class="caroler-toggle-card">
-      <div class="caroler-toggle-row">
-        <div>
-          <strong>&#128276; Accepting Carolers</strong>
-          <div class="muted">${carolingNow ? "Groups with an adult, please." : "Not currently flagged for caroling"}</div>
-        </div>
-        <label class="toggle-row ${canToggleCarol ? "" : "disabled"}">
-          <input type="checkbox" id="modalCarolersToggle" ${carolingNow ? "checked" : ""} ${canToggleCarol ? "" : "disabled"} />
-          <span>${carolingNow ? "On" : "Off"}</span>
-        </label>
-      </div>
-      <small class="muted">${
-        ownerFlag
-          ? "You're the homeowner — toggle accepting carolers anytime."
-          : onSiteFlag
-            ? "Verified via live GPS at this location — you can toggle accepting carolers."
-            : "Locked: only the homeowner or someone verified via live GPS at the exact location (within 75m) can toggle this."
-      }</small>
-      ${!canToggleCarol ? `<button type="button" class="btn-sm btn-secondary" id="modalVerifyCarolerGpsBtn">Verify GPS at Location</button>` : ""}
-    </div>
     ${
-      communityUnlocked || hasFreePantry
-        ? (tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : "")
-        : `<p class="info-callout">Sign in with Google to view extra Community Details. Pantry &amp; community library info is always free.</p>`
+      d.listingCategory !== "DRIVE_BY_CHEER"
+        ? `<div class="caroler-toggle-card">
+            <div class="caroler-toggle-row">
+              <div>
+                <strong>&#128276; Accepting Carolers</strong>
+                <div class="muted">${carolingNow ? "Groups with an adult, please." : "Off (hosts opt in only)"}</div>
+              </div>
+              <label class="toggle-row ${canToggleCarol ? "" : "disabled"}">
+                <input type="checkbox" id="modalCarolersToggle" ${carolingNow ? "checked" : ""} ${canToggleCarol ? "" : "disabled"} />
+                <span>${carolingNow ? "On" : "Off"}</span>
+              </label>
+            </div>
+            <small class="muted">${
+              ownerFlag
+                ? "You're the homeowner — toggle accepting carolers anytime."
+                : onSiteFlag
+                  ? "Verified via live GPS at this exact location."
+                  : "Homes are never listed for carolers unless the host turns it on."
+            }</small>
+          </div>`
+        : ""
     }
-    <p class="terms-note">Hosts are responsible for following local laws and rules for any food or goods they share or sell.</p>
+
+    ${tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+
     <div class="btn-group">
+      ${isPublic ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate Here</button>` : ""}
+      <button type="button" class="btn-worth ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
+        &#128663; Worth the Drive (${worthCount})
+      </button>
       <button class="btn-secondary" id="modalCheerBtn" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">${tier.isStar ? `&#9733; Cheer (${cheers})` : `Cheer (${cheers})`}</button>
-      <button class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "Add to Evening Route"}</button>
-      ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(d.latitude + "," + d.longitude)}">Directions</a>` : ""}
+      <button class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
+      ${isPublic ? `<button type="button" class="btn-secondary" id="modalMovePinBtn">&#128205; ${!d.showcaseSeed && d.ownerId === uid ? "Move Pin" : "Suggest Pin Move"}</button>` : ""}
       ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${streetViewUrl}">Street View</a>` : ""}
-      <button class="btn-secondary" id="modalSupportBtn">Support the Map</button>
-      <button class="btn-danger-outline" id="modalReportBtn">Report</button>
+      <button class="btn-secondary" id="modalShareStopBtn">Share Link</button>
+      <button class="btn-secondary" id="modalReportBtn">&#128736; Fix / Feedback</button>
       <button class="btn-danger-outline" id="modalBlockBtn">Block</button>
       <button class="btn-close-red" id="modalBottomCloseBtn">Close</button>
     </div>`;
 
-  document.getElementById("modalPhotoUploadInput")?.addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    try {
-      const b64 = await compressImageFileToBase64(file);
-      const caption = window.prompt("Optional caption for this light display photo (max 120 chars):", "") ?? "";
-      await uploadPhotoForDisplay(d.id, b64, caption);
-      renderDisplaysList();
-      openDetailModal(d.id);
-    } catch (err) {
-      showToast(err?.message || "Could not process selected photo.");
-    } finally {
-      ev.target.value = "";
-    }
+  document.getElementById("modalLitBtn")?.addEventListener("click", () => submitLiveCheckIn(d.id, "lit"));
+  document.getElementById("modalUnlitBtn")?.addEventListener("click", () => submitLiveCheckIn(d.id, "unlit"));
+  document.getElementById("modalWorthBtn")?.addEventListener("click", () => toggleWorthTheDrive(d.id));
+  document.getElementById("modalNavigateBtn")?.addEventListener("click", () => {
+    closeDetailModal();
+    startInAppNavigation([d]);
   });
+  document.getElementById("modalMovePinBtn")?.addEventListener("click", () => {
+    closeDetailModal();
+    startMovePinMode({
+      type: "display",
+      displayId: d.id,
+      lat: d.latitude,
+      lng: d.longitude,
+      streetOnly: d.listingCategory === "DRIVE_BY_CHEER",
+      canDirectSave: !d.showcaseSeed && d.ownerId === uid,
+    });
+  });
+  document.getElementById("modalPostUploadMoveBtn")?.addEventListener("click", () => {
+    closeDetailModal();
+    startMovePinMode({
+      type: "display",
+      displayId: d.id,
+      lat: d.latitude,
+      lng: d.longitude,
+      streetOnly: d.listingCategory === "DRIVE_BY_CHEER",
+      canDirectSave: !d.showcaseSeed && d.ownerId === uid,
+    });
+  });
+  document.getElementById("modalAddMediaBtn")?.addEventListener("click", () => {
+    openMediaPicker({ type: "display", displayId: d.id, title: d.title });
+  });
+
   document.querySelectorAll("[data-photo-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const idx = Number(btn.dataset.photoIdx);
@@ -1676,32 +2862,22 @@ function openDetailModal(id) {
   document.getElementById("modalCarolersToggle")?.addEventListener("change", (ev) => {
     toggleAcceptingCarolers(d.id, ev.target.checked);
   });
-  document.getElementById("modalVerifyCarolerGpsBtn")?.addEventListener("click", () => {
-    if (!navigator.geolocation) return showToast("GPS geolocation is unavailable in this browser.");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        state.currentLocation = pt;
-        renderMapOverlays();
-        const dist = distanceMeters(pt.lat, pt.lng, d.latitude, d.longitude);
-        if (dist <= EXACT_LOCATION_RADIUS_METERS) {
-          showToast("Verified at exact location — Accepting Carolers toggle unlocked!");
-        } else {
-          showToast(`You are ~${Math.round(dist)}m away. Move within 75m of ${d.title} to toggle carolers.`);
-        }
-        openDetailModal(d.id);
-      },
-      () => showToast("Allow browser location permission to verify you're at the exact location."),
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  });
   document.getElementById("modalCheerBtn").addEventListener("click", () => toggleCheer(d.id));
   document.getElementById("modalToggleRouteBtn").addEventListener("click", () => {
     toggleStopInRoute(d.id);
     openDetailModal(d.id);
   });
-  document.getElementById("modalSupportBtn").addEventListener("click", () => {
-    showToast("Support the map slot (structure only — no payment active).");
+  document.getElementById("modalShareStopBtn").addEventListener("click", async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: d.title, text: `Check out ${d.title} on TwinkleMap!`, url: shareDisplayUrl });
+        return;
+      } catch {
+        // Fallback copy
+      }
+    }
+    await navigator.clipboard?.writeText(shareDisplayUrl);
+    showToast(`Copied ${shareDisplayUrl}`);
   });
   document.getElementById("modalReportBtn").addEventListener("click", () => reportDisplay(d));
   document.getElementById("modalBlockBtn").addEventListener("click", () => {
@@ -1719,35 +2895,13 @@ function openDetailModal(id) {
 
 function closeDetailModal() {
   state.activeDetailId = null;
-  if (state.photoUnsubscribe) {
-    state.photoUnsubscribe();
-    state.photoUnsubscribe = null;
-  }
-  state.subscribedPhotoDisplayId = null;
+  state.justUploadedDisplayId = null;
   document.getElementById("detailModal").classList.add("hidden");
-}
-
-function openCruisePinModal(pinId) {
-  const pin = state.cruisePins.find((p) => p.id === pinId);
-  if (!pin) return;
-  state.activeCruisePinId = pinId;
-  document.getElementById("cruisePinMeta").innerHTML = `
-    <strong>${escapeHtml(pin.addressLabel || "Captured along cruise")}</strong>
-    <p class="muted">${escapeHtml(pin.neighborhood || "Along Cruise")} &bull; ${pin.latitude.toFixed(4)}, ${pin.longitude.toFixed(4)}</p>`;
-  document.getElementById("cruisePinTitleInput").value = pin.title || "";
-  document.getElementById("cruisePinNoteInput").value = pin.note || "";
-  document.getElementById("cruisePinNoteCount").textContent = `${(pin.note || "").length}/140`;
-  document.getElementById("cruisePinPublicCheck").checked = false;
-  document.getElementById("cruisePinModal").classList.remove("hidden");
-}
-
-function closeCruisePinModal() {
-  state.activeCruisePinId = null;
-  document.getElementById("cruisePinModal").classList.add("hidden");
 }
 
 // Mutations & Actions
 function toggleStopInRoute(id) {
+  state.activeNamedCruiseId = null;
   if (state.selectedStopIds.includes(id)) {
     state.selectedStopIds = state.selectedStopIds.filter((x) => x !== id);
   } else {
@@ -1804,12 +2958,102 @@ async function toggleCheer(id) {
   }
 }
 
+async function submitLiveCheckIn(id, status) {
+  const disp = allDisplays().find((x) => x.id === id);
+  if (!disp) return;
+  const today = todayYmd();
+  if (hasUserCheckInToday(id, status)) {
+    showToast(status === "lit" ? "You already verified lights on tonight!" : "You already reported lights off tonight!");
+    return;
+  }
+
+  try {
+    localStorage.setItem(`voted_${status}_${id}_${today}`, "1");
+    localStorage.removeItem(`voted_${status === "lit" ? "unlit" : "lit"}_${id}_${today}`);
+  } catch {
+    // Ignore quota error
+  }
+
+  const nowMs = Date.now();
+  const fieldKey = status === "lit" ? "lastLitAtMs" : "lastUnlitAtMs";
+  state.checkInsMap[id] = { ...(state.checkInsMap[id] || {}), [fieldKey]: nowMs };
+  writeJson(STORAGE_KEYS.checkIns, state.checkInsMap);
+  pulseDisplays([id]);
+
+  const isCloudDoc = !disp.showcaseSeed && !String(id).startsWith("local_") && state.cloudEnabled && state.user && state.firebaseApi?.checkInDisplay;
+  if (isCloudDoc) {
+    state.pendingCloudCheckIns[id] = { ...(state.pendingCloudCheckIns[id] || {}), [fieldKey]: nowMs };
+    renderAll();
+    try {
+      await state.firebaseApi.checkInDisplay(id, status);
+    } catch {
+      // Local check-in remains active on this browser
+    }
+  } else {
+    broadcastLocalSync("checkin");
+    renderAll();
+  }
+
+  showToast(
+    status === "lit"
+      ? `💡 Verified "${disp.title}" is lit tonight! Thanks for updating drivers.`
+      : `🌑 Marked "${disp.title}" lights off for tonight.`
+  );
+}
+
+async function toggleWorthTheDrive(id) {
+  const disp = allDisplays().find((x) => x.id === id);
+  if (!disp) return;
+  const prevCount = effectiveWorthCount(disp);
+  const alreadyVoted = hasUserWorthVoted(id);
+  const delta = alreadyVoted ? -1 : 1;
+  if (delta < 0 && prevCount <= 0) return;
+
+  if (alreadyVoted) delete state.worthVotesMap[id];
+  else state.worthVotesMap[id] = true;
+  writeJson(STORAGE_KEYS.worthVotes, state.worthVotesMap);
+
+  const nextCount = Math.max(0, prevCount + delta);
+  const earnedStar = prevCount < 5 && nextCount >= 5;
+  pulseDisplays([id]);
+
+  const isCloudDoc = !disp.showcaseSeed && !String(id).startsWith("local_") && state.cloudEnabled && state.user && state.firebaseApi?.voteWorthTheDrive;
+  if (isCloudDoc) {
+    state.pendingCloudWorth[id] = (state.pendingCloudWorth[id] || 0) + delta;
+    renderAll();
+    try {
+      await state.firebaseApi.voteWorthTheDrive(id, delta);
+    } catch {
+      state.pendingCloudWorth[id] = (state.pendingCloudWorth[id] || 0) - delta;
+      if (alreadyVoted) state.worthVotesMap[id] = true;
+      else delete state.worthVotesMap[id];
+      writeJson(STORAGE_KEYS.worthVotes, state.worthVotesMap);
+      renderAll();
+      showToast("Could not sync rating right now.");
+      return;
+    }
+  } else {
+    state.worthLocalDeltas[id] = (Number(state.worthLocalDeltas[id]) || 0) + delta;
+    writeJson(STORAGE_KEYS.worthLocalDeltas, state.worthLocalDeltas);
+    broadcastLocalSync("worth");
+    renderAll();
+  }
+
+  if (earnedStar) {
+    showToast(`★ "${disp.title}" hit 5+ Worth the Drive votes and earned a Gold Star pin!`);
+  } else if (delta > 0) {
+    showToast(`🚗 Rated "${disp.title}" Worth the Drive!`);
+  } else {
+    showToast(`Removed Worth the Drive vote for "${disp.title}".`);
+  }
+}
+
 async function toggleAcceptingCarolers(id, accepting) {
   const disp = allDisplays().find((x) => x.id === id);
   if (!disp) return;
   const uid = viewerUid();
   if (!canToggleCarolers(disp, uid, state.currentLocation)) {
-    showToast("Only the homeowner or someone verified via live GPS at the exact location (within 75m) can toggle carolers.");
+    showToast("Homes are opt-in only by the homeowner or verified on-site.");
     openDetailModal(id);
     return;
   }
@@ -1856,160 +3100,15 @@ async function toggleAcceptingCarolers(id, accepting) {
 }
 
 async function reportDisplay(d) {
-  const reason = window.prompt(`Report "${d.title}" — enter a brief reason (e.g., private driveway, expired, unsafe):`, "Needs review");
-  if (!reason) return;
-  if (state.cloudEnabled && state.user && state.firebaseApi) {
-    try {
-      await state.firebaseApi.addReport(d.id, reason);
-      showToast("Thank you — report submitted for moderator review.");
-      return;
-    } catch {
-      // Fallback toast below
-    }
-  }
-  showToast("Thank you — safety report recorded.");
-}
-
-// Cruise Mode (foreground/in-tab only)
-function toggleCruiseMode() {
-  if (state.cruiseActive) {
-    stopCruiseMode();
-    return;
-  }
-  if (!navigator.geolocation) {
-    showToast("GPS geolocation is unavailable in this browser.");
-    return;
-  }
-  state.cruiseActive = true;
-  let centered = false;
-  state.cruiseWatchId = navigator.geolocation.watchPosition(
-    (pos) => {
-      const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy };
-      state.currentLocation = pt;
-      checkNearDisplays(pt);
-      const last = state.cruiseTrail[state.cruiseTrail.length - 1];
-      if (!last || haversineMiles(last.lat, last.lng, pt.lat, pt.lng) >= 0.008) {
-        state.cruiseTrail = [...state.cruiseTrail, pt].slice(-500);
-      }
-      if (!centered && map) {
-        centered = true;
-        map.setView([pt.lat, pt.lng], 15);
-      }
-      renderFloatingBars();
-      renderMapOverlays();
-    },
-    () => showToast("Allow browser location permission to trace your cruise route."),
-    { enableHighAccuracy: true, maximumAge: 3000, timeout: 10000 }
-  );
-  showToast("Cruise tracking started (active in this tab only). Tap Drop Pin when you pass lights!");
-  renderAll();
-}
-
-function stopCruiseMode() {
-  if (state.cruiseWatchId !== null && navigator.geolocation) {
-    navigator.geolocation.clearWatch(state.cruiseWatchId);
-  }
-  state.cruiseWatchId = null;
-  state.cruiseActive = false;
-  showToast("Cruise tracking stopped. Your dropped pins stay saved.");
-  renderAll();
-}
-
-async function reverseGeocodeOsm(lat, lng) {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${encodeURIComponent(lat)}&lon=${encodeURIComponent(lng)}`
-    );
-    if (!res.ok) return null;
-    const data = await res.json();
-    const addr = data.address || {};
-    const street = [addr.house_number, addr.road].filter(Boolean).join(" ") || data.display_name?.split(",")[0] || "";
-    const neighborhood = addr.suburb || addr.neighbourhood || addr.city || addr.town || "Along Cruise";
-    const formatted = [street, addr.city || addr.town, addr.state].filter(Boolean).join(", ") || data.display_name || "";
-    return { street, neighborhood, formatted: formatted.slice(0, 160) };
-  } catch {
-    return null;
-  }
-}
-
-async function geocodeOsm(query) {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(query)}`
-    );
-    if (!res.ok) return null;
-    const arr = await res.json();
-    if (!arr.length) return null;
-    return { lat: parseFloat(arr[0].lat), lng: parseFloat(arr[0].lon), label: arr[0].display_name };
-  } catch {
-    return null;
-  }
-}
-
-async function dropCruisePin() {
-  const getPt = () =>
-    new Promise((resolve) => {
-      if (state.currentLocation) {
-        resolve(state.currentLocation);
-        return;
-      }
-      if (!navigator.geolocation) {
-        resolve(null);
-        return;
-      }
-      navigator.geolocation.getCurrentPosition(
-        (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => resolve(null),
-        { enableHighAccuracy: true, timeout: 6000 }
-      );
-    });
-
-  const pt = await getPt();
-  if (!pt) {
-    showToast("Waiting for GPS fix — make sure browser location is allowed.");
-    return;
-  }
-  state.currentLocation = pt;
-  const id = "pin_" + Math.random().toString(36).slice(2, 10);
-  const num = state.cruisePins.length + 1;
-  const pin = {
-    id,
-    latitude: pt.lat,
-    longitude: pt.lng,
-    title: `Pretty Lights #${num}`,
-    addressLabel: `${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)}`,
-    neighborhood: "Along Cruise",
-    note: "",
-    publishedDisplayId: null,
-  };
-  state.cruisePins = [...state.cruisePins, pin];
-  writeJson(STORAGE_KEYS.cruisePins, state.cruisePins);
-  renderAll();
-  showToast(`Dropped Cruise Pin #${num}! Tap pin on the map to edit or share.`);
-
-  const rev = await reverseGeocodeOsm(pt.lat, pt.lng);
-  if (rev) {
-    state.cruisePins = state.cruisePins.map((existing) =>
-      existing.id === id
-        ? {
-            ...existing,
-            title: rev.street ? `Drive-By Cheer: ${rev.street}`.slice(0, 80) : existing.title,
-            addressLabel: rev.formatted || existing.addressLabel,
-            neighborhood: rev.neighborhood || existing.neighborhood,
-          }
-        : existing
-    );
-    writeJson(STORAGE_KEYS.cruisePins, state.cruisePins);
-    renderAll();
-  }
+  closeDetailModal();
+  openBugFixModal({ mode: "LOCATION", display: d });
 }
 
 // Form & Publishing
 function canIncludeCarolersInForm() {
   const cat = document.getElementById("formCategory").value;
-  if (cat !== "DRIVE_BY_CHEER") return true;
-  if (!state.formLatLng) return false;
-  return isWithinExactLocation(state.currentLocation, state.formLatLng.lat, state.formLatLng.lng);
+  if (cat === "DRIVE_BY_CHEER") return false; // Homes are opt-in only; Drive-By Cheers never list carolers
+  return true;
 }
 
 function updateCarolerFormLockState() {
@@ -2029,8 +3128,29 @@ function updateCarolerFormLockState() {
   }
   tagLabel?.classList.toggle("disabled", !unlocked);
   document.getElementById("carolerFormLockHint")?.classList.toggle("hidden", unlocked);
-  document.getElementById("verifyCarolerGpsFormBtn")?.classList.toggle("hidden", unlocked);
   document.getElementById("carolerTagLockHint")?.classList.toggle("hidden", unlocked);
+}
+
+function isEventCategoryValue(cat) {
+  return ["BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"].includes(cat);
+}
+
+function updateEventScheduleFieldsVisibility({ categoryChanged = false } = {}) {
+  const cat = document.getElementById("formCategory")?.value || "NEIGHBORHOOD_HOME";
+  const isEvent = isEventCategoryValue(cat);
+  const box = document.getElementById("eventScheduleFields");
+  if (box) box.classList.toggle("hidden", !isEvent);
+  if (isEvent) {
+    const startEl = document.getElementById("formStartDate");
+    const endEl = document.getElementById("formEndDate");
+    const def = defaultSeasonDates();
+    if (startEl && !startEl.value) startEl.value = def.startDate;
+    if (endEl && !endEl.value) endEl.value = def.endDate;
+    if (categoryChanged) {
+      const freeEl = document.getElementById("formIsFree");
+      if (freeEl) freeEl.checked = cat !== "TICKETED_ATTRACTION";
+    }
+  }
 }
 
 function setFormRole(role) {
@@ -2040,19 +3160,33 @@ function setFormRole(role) {
   document.getElementById("driveByHelperNotice").classList.toggle("hidden", !isCheer);
   document.getElementById("formCategory").value = isCheer ? "DRIVE_BY_CHEER" : "NEIGHBORHOOD_HOME";
   document.getElementById("privacyHelperText").textContent = isCheer
-    ? "Check to publish street coordinates for public curbside viewing. Address stays hidden otherwise."
-    : "Unchecked: address and approach status stay hidden to other visitors until you opt in.";
+    ? "Keep checked to drop a public street-only GPS pin (no house # needed)."
+    : "Uncheck if you want your address hidden until you're ready to share.";
+  const addrInput = document.getElementById("formAddress");
+  const addrLabel = document.getElementById("formAddressLabel");
+  if (addrInput) {
+    addrInput.required = !isCheer;
+    addrInput.placeholder = isCheer
+      ? "Optional — tap 📍 My dot or Move Pin (street only, no house # needed)"
+      : "e.g., 12447 Mandarin Rd, Jacksonville, FL";
+  }
+  if (addrLabel) {
+    addrLabel.textContent = isCheer
+      ? "Street / Cross Streets (optional if GPS pin set — no house # needed)"
+      : "Street Address or Cross Streets *";
+  }
   updateCarolerFormLockState();
+  updateEventScheduleFieldsVisibility();
 }
 
 async function saveDisplayModel(model) {
   if (state.cloudEnabled && state.user && state.firebaseApi) {
     try {
       const savedId = await state.firebaseApi.saveDisplay(model);
-      showToast("Saved & synced to TwinkleMap!");
+      showToast("Saved & live on twinklemap.app!");
       return savedId;
     } catch (err) {
-      showToast(err?.message || "Could not sync to cloud; saved locally instead.");
+      showToast(err?.message || "Saved on this device; cloud sync paused.");
     }
   }
   const id = model.id || "local_disp_" + Math.random().toString(36).slice(2, 10);
@@ -2063,12 +3197,58 @@ async function saveDisplayModel(model) {
   writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
   pulseDisplays([id]);
   broadcastLocalSync("display_saved");
-  if (state.cloudEnabled && !state.user) {
-    showToast("Saved on this device. Sign in with Google to sync it to the map for everyone.");
-  } else {
+  if (state.user || !state.cloudEnabled) {
     showToast("Saved & live on TwinkleMap!");
   }
   return id;
+}
+
+async function syncPendingLocalDisplays() {
+  if (!state.cloudEnabled || !state.user || !state.firebaseApi) return;
+  const pending = state.userLocalDisplays.filter((d) => String(d.id || "").startsWith("local_"));
+  if (!pending.length) return;
+  let syncedCount = 0;
+  for (const localItem of [...pending]) {
+    try {
+      const localId = localItem.id;
+      const copy = { ...localItem, ownerId: state.user.uid };
+      delete copy.id;
+      const newCloudId = await state.firebaseApi.saveDisplay(copy);
+      const localPhotos = Array.isArray(state.localPhotosByDisplay[localId]) ? state.localPhotosByDisplay[localId] : [];
+      for (const p of localPhotos) {
+        try {
+          await state.firebaseApi.uploadPhoto(
+            newCloudId,
+            (state.user.displayName || "Twinkle Explorer").trim().slice(0, 60),
+            (p.caption || "").slice(0, 120),
+            p.imageBase64 || p.posterBase64
+          );
+        } catch {
+          // Keep going
+        }
+      }
+      state.userLocalDisplays = state.userLocalDisplays.filter((x) => x.id !== localId);
+      delete state.localPhotosByDisplay[localId];
+      // Remap local ID to synced cloud ID inside active & saved drives
+      state.driveStopIds = state.driveStopIds.map((id) => (id === localId ? newCloudId : id));
+      state.selectedStopIds = state.selectedStopIds.map((id) => (id === localId ? newCloudId : id));
+      state.savedDrives = state.savedDrives.map((drv) => ({
+        ...drv,
+        stopIds: (drv.stopIds || []).map((id) => (id === localId ? newCloudId : id)),
+      }));
+      syncedCount++;
+    } catch (err) {
+      console.warn("Pending display sync error:", err);
+    }
+  }
+  if (syncedCount > 0) {
+    writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
+    writeJson(STORAGE_KEYS.photos, state.localPhotosByDisplay);
+    writeJson(STORAGE_KEYS.savedDrives, state.savedDrives);
+    persistActiveDrive();
+    renderAll();
+    showToast(`Shared ${syncedCount} saved ${syncedCount === 1 ? "pin" : "pins"} live to TwinkleMap!`);
+  }
 }
 
 async function deleteDisplay(id) {
@@ -2095,10 +3275,20 @@ function startEditingDisplay(id) {
   document.getElementById("formHeading").textContent = "Edit Listing";
   document.getElementById("cancelEditBtn").classList.remove("hidden");
   document.getElementById("formCategory").value = d.listingCategory;
+  const sizeEl = document.getElementById("formDisplaySize");
+  if (sizeEl) sizeEl.value = d.displaySize || "MEDIUM";
+  const startEl = document.getElementById("formStartDate");
+  if (startEl) startEl.value = d.startDate || "";
+  const endEl = document.getElementById("formEndDate");
+  if (endEl) endEl.value = d.endDate || "";
+  const urlEl = document.getElementById("formEventUrl");
+  if (urlEl) urlEl.value = d.eventUrl || d.bookingUrl || "";
+  const freeEl = document.getElementById("formIsFree");
+  if (freeEl) freeEl.checked = d.isFree !== undefined ? Boolean(d.isFree) : d.admissionType !== "PAID";
   document.getElementById("formTitle").value = d.title;
   document.getElementById("formAddress").value = d.addressLabel;
   document.getElementById("formNeighborhood").value = d.neighborhood || "";
-  document.getElementById("formHours").value = d.viewingHours || "5:30 PM – 10:00 PM";
+  document.getElementById("formHours").value = d.hoursText || d.viewingHours || "5:30 PM – 10:00 PM";
   document.getElementById("formStyle").value = d.styleTag || "CLASSIC_WARM";
   document.getElementById("formRadio").value = d.radioFrequency || "";
   document.getElementById("formDescription").value = d.description || "";
@@ -2107,7 +3297,6 @@ function startEditingDisplay(id) {
   document.getElementById("formOpenEve").checked = Boolean(d.openChristmasEve);
   document.getElementById("formOpenDay").checked = Boolean(d.openChristmasDay);
   document.getElementById("formShowPublicly").checked = Boolean(d.showLocationPublicly);
-  document.getElementById("formFeaturedSlot").checked = Boolean(d.featuredRequested);
   const effApp = effectiveApproachOptions(d);
   const effTag = effectiveCommunityTags(d);
   document.querySelectorAll(".approach-cb").forEach((cb) => {
@@ -2117,32 +3306,116 @@ function startEditingDisplay(id) {
     cb.checked = effTag.includes(cb.value);
   });
   updateCarolerFormLockState();
-  document.getElementById("formCoordStatus").textContent = `Pinned at ${d.latitude.toFixed(4)}, ${d.longitude.toFixed(4)}`;
+  updateEventScheduleFieldsVisibility();
+  document.getElementById("formCoordStatus").textContent = `Pinned at ${d.latitude.toFixed(5)}, ${d.longitude.toFixed(5)}`;
   switchTab("add");
 }
 
+function setFormMediaPreview(mediaObj) {
+  state.pendingFormMedia = mediaObj || null;
+  state.pendingFormPhotoBase64 = mediaObj?.imageBase64 || null;
+  const wrap = document.getElementById("formPhotoPreviewWrap");
+  const img = document.getElementById("formPhotoPreview");
+  const vid = document.getElementById("formVideoPreview");
+  const lbl = document.getElementById("formMediaFileLabel");
+  if (!mediaObj) {
+    if (img) img.src = "";
+    if (vid) {
+      vid.pause?.();
+      vid.removeAttribute("src");
+    }
+    img?.classList.remove("hidden");
+    vid?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    wrap?.classList.add("hidden");
+    return;
+  }
+  wrap?.classList.remove("hidden");
+  if (mediaObj.mediaType === "video") {
+    img?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    if (vid) {
+      vid.src = mediaObj.previewUrl || photoDataUrlFromBase64(mediaObj.imageBase64);
+      vid.classList.remove("hidden");
+    }
+  } else if (mediaObj.mediaType === "audio") {
+    img?.classList.remove("hidden");
+    vid?.classList.add("hidden");
+    if (img) img.src = photoDataUrlFromBase64(mediaObj.posterBase64);
+    if (lbl) {
+      lbl.textContent = `🎵 ${mediaObj.fileName || "Audio"}`;
+      lbl.classList.remove("hidden");
+    }
+  } else {
+    vid?.classList.add("hidden");
+    lbl?.classList.add("hidden");
+    if (img) {
+      img.src = mediaObj.previewUrl || photoDataUrlFromBase64(mediaObj.imageBase64);
+      img.classList.remove("hidden");
+    }
+  }
+}
+
 function clearFormPhoto() {
-  state.pendingFormPhotoBase64 = null;
-  const input = document.getElementById("formPhotoInput");
-  if (input) input.value = "";
-  const preview = document.getElementById("formPhotoPreview");
-  if (preview) preview.src = "";
-  document.getElementById("formPhotoPreviewWrap")?.classList.add("hidden");
+  setFormMediaPreview(null);
 }
 
 function resetForm() {
   state.editingDisplayId = null;
   state.formLatLng = null;
-  document.getElementById("formHeading").textContent = "Add a Light Display or Drive-By Cheer";
+  document.getElementById("formHeading").textContent = "Full Host & Display Form";
   document.getElementById("cancelEditBtn").classList.add("hidden");
   document.getElementById("displayForm").reset();
+  const sizeEl = document.getElementById("formDisplaySize");
+  if (sizeEl) sizeEl.value = "MEDIUM";
+  const startEl = document.getElementById("formStartDate");
+  if (startEl) startEl.value = "";
+  const endEl = document.getElementById("formEndDate");
+  if (endEl) endEl.value = "";
+  const urlEl = document.getElementById("formEventUrl");
+  if (urlEl) urlEl.value = "";
+  const freeEl = document.getElementById("formIsFree");
+  if (freeEl) freeEl.checked = true;
   clearFormPhoto();
   document.getElementById("noteCharCounter").textContent = "0/140";
   document.getElementById("formCoordStatus").textContent = "Enter address and click Locate, or tap My dot.";
   setFormRole("NEIGHBORHOOD_HOME");
 }
 
+function setMapMenuHidden(hidden) {
+  state.mapMenuHidden = Boolean(hidden);
+  const appEl = document.getElementById("app");
+  appEl?.classList.toggle("map-menu-hidden", state.mapMenuHidden);
+  const restoreBtn = document.getElementById("mapMenuRestoreBtn");
+  restoreBtn?.classList.toggle("hidden", !state.mapMenuHidden);
+  if (state.mapMenuHidden) {
+    document.getElementById("lineMenuPopover")?.classList.add("hidden");
+    document.getElementById("moreMenuPopover")?.classList.add("hidden");
+    document.getElementById("lineMenuBtn")?.setAttribute("aria-expanded", "false");
+    document.getElementById("moreMenuBtn")?.setAttribute("aria-expanded", "false");
+  }
+  if (map) {
+    setTimeout(() => map.invalidateSize(), 260);
+  }
+}
+
+function setSidebarCollapsed(collapsed) {
+  state.sidebarCollapsed = Boolean(collapsed);
+  const layout = document.querySelector(".explore-layout");
+  layout?.classList.toggle("sidebar-collapsed", state.sidebarCollapsed);
+  const btn = document.getElementById("desktopSidebarToggleBtn");
+  if (btn) {
+    btn.textContent = state.sidebarCollapsed ? "▶ List" : "◀ List";
+  }
+  if (map) {
+    setTimeout(() => map.invalidateSize(), 260);
+  }
+}
+
 function switchTab(tabName) {
+  if (tabName !== "explore") {
+    setMapMenuHidden(false);
+  }
   document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
   document.getElementById("viewExplore").classList.toggle("active", tabName === "explore");
   document.getElementById("viewRoute").classList.toggle("active", tabName === "route");
@@ -2178,14 +3451,29 @@ function attachPublicSnapshotStream(db, fsMod) {
   unsubscribePublicStream = fsMod.onSnapshot(
     q,
     (snap) => {
-      const docs = snap.docs.map((docSnap) => ({ id: docSnap.id, ...docSnap.data() }));
+      const docs = snap.docs.map((docSnap) => {
+        const data = docSnap.data();
+        return {
+          id: docSnap.id,
+          ...data,
+          lastLitAtMs: data.lastLitAt?.toMillis ? data.lastLitAt.toMillis() : Number(data.lastLitAtMs) || 0,
+          lastUnlitAtMs: data.lastUnlitAt?.toMillis ? data.lastUnlitAt.toMillis() : Number(data.lastUnlitAtMs) || 0,
+        };
+      });
       const changedIds = [];
       let addedTitle = null;
       let starredTitle = null;
 
       docs.forEach((docItem) => {
+        ensureCloudPhotoSubscription(docItem.id);
         if (state.pendingCloudCheers[docItem.id]) {
           delete state.pendingCloudCheers[docItem.id];
+        }
+        if (state.pendingCloudWorth[docItem.id]) {
+          delete state.pendingCloudWorth[docItem.id];
+        }
+        if (state.pendingCloudCheckIns[docItem.id]) {
+          delete state.pendingCloudCheckIns[docItem.id];
         }
         if (initialized) {
           const prev = prevById.get(docItem.id);
@@ -2193,9 +3481,15 @@ function attachPublicSnapshotStream(db, fsMod) {
             changedIds.push(docItem.id);
             if (!addedTitle) addedTitle = docItem.title;
           } else {
-            const wasStar = getCheerTier(Number(prev.cheerCount) || 0).isStar;
-            const nowStar = getCheerTier(Number(docItem.cheerCount) || 0).isStar;
-            if ((Number(docItem.cheerCount) || 0) > (Number(prev.cheerCount) || 0) || prev.carolersOverride !== docItem.carolersOverride) {
+            const wasStar = getCheerTier(Number(prev.cheerCount) || 0).isStar || (Number(prev.worthTheDriveCount) || 0) >= 5;
+            const nowStar = getCheerTier(Number(docItem.cheerCount) || 0).isStar || (Number(docItem.worthTheDriveCount) || 0) >= 5;
+            if (
+              (Number(docItem.cheerCount) || 0) > (Number(prev.cheerCount) || 0) ||
+              (Number(docItem.worthTheDriveCount) || 0) !== (Number(prev.worthTheDriveCount) || 0) ||
+              (Number(docItem.lastLitAtMs) || 0) !== (Number(prev.lastLitAtMs) || 0) ||
+              (Number(docItem.lastUnlitAtMs) || 0) !== (Number(prev.lastUnlitAtMs) || 0) ||
+              prev.carolersOverride !== docItem.carolersOverride
+            ) {
               changedIds.push(docItem.id);
               if (!wasStar && nowStar && !starredTitle) starredTitle = docItem.title;
             }
@@ -2207,7 +3501,7 @@ function attachPublicSnapshotStream(db, fsMod) {
       prevById = new Map(docs.map((x) => [x.id, x]));
       if (initialized && changedIds.length) {
         pulseDisplays(changedIds);
-        if (addedTitle) showToast(`Live update: "${addedTitle}" added to the map!`);
+        if (addedTitle) showToast(`✨ Live update: "${addedTitle}" added to TwinkleMap!`);
         else if (starredTitle) showToast(`★ "${starredTitle}" just turned into a Twinkle Star!`);
       }
       initialized = true;
@@ -2215,12 +3509,83 @@ function attachPublicSnapshotStream(db, fsMod) {
       renderAll();
     },
     (err) => {
-      console.warn("Firestore live stream paused:", err?.code || err?.message);
+      console.warn("Firestore live stream awaiting sign-in:", err?.code || err?.message);
     }
   );
 }
 
-// Optional Firebase Web SDK loader (no cost unless config provided)
+function buildFirestoreSafePayload(model, uid, fsMod, isUpdate) {
+  const safeHours = String(model.hoursText || model.viewingHours || "5:30 PM – 10:00 PM").trim();
+  const payload = {
+    ownerId: uid,
+    visibility: model.visibility || "PUBLIC",
+    title: String(model.title || "Holiday Light Display").trim().slice(0, 80),
+    addressLabel: String(model.addressLabel || "Public Street").trim().slice(0, 160),
+    neighborhood: String(model.neighborhood || "Neighborhood").trim().slice(0, 60),
+    latitude: Number(model.latitude),
+    longitude: Number(model.longitude),
+    description: String(model.description || "Community holiday light display.").trim().slice(0, 400),
+    styleTag: model.styleTag || "CLASSIC_WARM",
+    listingCategory: model.listingCategory || "DRIVE_BY_CHEER",
+    listingType: effectiveListingType(model),
+    displaySize: ["SMALL", "MEDIUM", "GRISWOLD"].includes(model.displaySize) ? model.displaySize : "MEDIUM",
+    admissionType: model.admissionType || "FREE",
+    isFree: model.isFree !== undefined ? Boolean(model.isFree) : model.admissionType !== "PAID",
+    showLocationPublicly: Boolean(model.showLocationPublicly),
+    approachOptions: Array.isArray(model.approachOptions) ? model.approachOptions.slice(0, 5) : ["VIEW_FROM_CAR"],
+    openChristmasEve: Boolean(model.openChristmasEve),
+    openChristmasDay: Boolean(model.openChristmasDay),
+    communityTags: Array.isArray(model.communityTags) ? model.communityTags.slice(0, 8) : [],
+    carolersOverride: Boolean(model.carolersOverride),
+    viewingHours: (safeHours.length >= 3 ? safeHours : "5:30 PM – 10:00 PM").slice(0, 50),
+    hoursText: (safeHours.length >= 1 ? safeHours : "5:30 PM – 10:00 PM").slice(0, 60),
+    startHour24: Number.isFinite(model.startHour24) ? model.startHour24 : 17,
+    endHour24: Number.isFinite(model.endHour24) ? model.endHour24 : 22,
+    kidFriendly: model.kidFriendly !== false,
+    walkThrough: Boolean(model.walkThrough),
+    activeTonight: model.activeTonight !== false,
+    photoPreset: model.photoPreset || "CLASSIC",
+    updatedAt: fsMod.serverTimestamp(),
+  };
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(model.startDate || "").trim())) {
+    payload.startDate = String(model.startDate).trim();
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(model.endDate || "").trim())) {
+    payload.endDate = String(model.endDate).trim();
+  }
+  const cleanUrl = String(model.eventUrl || "").trim();
+  if (/^https:\/\/.+/i.test(cleanUrl)) {
+    payload.eventUrl = cleanUrl.slice(0, 200);
+  }
+  if (model.radioFrequency && String(model.radioFrequency).trim()) {
+    payload.radioFrequency = String(model.radioFrequency).trim().slice(0, 20);
+  }
+  if (model.hostNote && String(model.hostNote).trim()) {
+    payload.hostNote = String(model.hostNote).trim().slice(0, 140);
+  }
+  if (model.ticketPriceLabel && String(model.ticketPriceLabel).trim()) {
+    payload.ticketPriceLabel = String(model.ticketPriceLabel).trim().slice(0, 40);
+  }
+  if (model.whatToExpect && String(model.whatToExpect).trim()) {
+    payload.whatToExpect = String(model.whatToExpect).trim().slice(0, 260);
+  }
+  if (model.parkingTip && String(model.parkingTip).trim()) {
+    payload.parkingTip = String(model.parkingTip).trim().slice(0, 160);
+  }
+  if (!isUpdate) {
+    payload.cheerCount = 0;
+    payload.worthTheDriveCount = 0;
+    if (model.lastLitAtMs) {
+      payload.lastLitAt = fsMod.serverTimestamp();
+    }
+    payload.createdAt = fsMod.serverTimestamp();
+  } else {
+    delete payload.ownerId;
+  }
+  return payload;
+}
+
+// Optional Firebase Web SDK loader
 async function initOptionalFirebase() {
   if (!FIREBASE_WEB_CONFIG || !FIREBASE_WEB_CONFIG.apiKey) {
     document.getElementById("modeStatusBadge").innerHTML = `<span class="live-dot"></span>Live Tab Sync`;
@@ -2246,22 +3611,37 @@ async function initOptionalFirebase() {
       saveDisplay: async (model) => {
         const uid = auth.currentUser?.uid;
         if (!uid) throw new Error("Sign in with Google first.");
-        const col = fsMod.collection(db, "displays");
-        const payload = { ...model, ownerId: uid, updatedAt: fsMod.serverTimestamp() };
-        delete payload.id;
-        delete payload.showcaseSeed;
-        if (model.id && !model.id.startsWith("local_")) {
-          await fsMod.setDoc(fsMod.doc(db, "displays", model.id), payload, { merge: true });
+        const isExistingCloudDoc = Boolean(model.id && !String(model.id).startsWith("local_"));
+        if (isExistingCloudDoc) {
+          const payload = buildFirestoreSafePayload(model, uid, fsMod, true);
+          await fsMod.updateDoc(fsMod.doc(db, "displays", model.id), payload);
           return model.id;
         }
-        payload.createdAt = fsMod.serverTimestamp();
-        payload.cheerCount = 0;
-        const ref = await fsMod.addDoc(col, payload);
+        const payload = buildFirestoreSafePayload(model, uid, fsMod, false);
+        const ref = await fsMod.addDoc(fsMod.collection(db, "displays"), payload);
         return ref.id;
       },
+      movePinLocation: (id, lat, lng, addressLabel, neighborhood) =>
+        fsMod.updateDoc(fsMod.doc(db, "displays", id), {
+          latitude: Number(lat),
+          longitude: Number(lng),
+          addressLabel: String(addressLabel || "Public Street Spot").slice(0, 160),
+          neighborhood: String(neighborhood || "Neighborhood").slice(0, 60),
+          updatedAt: fsMod.serverTimestamp(),
+        }),
       cheerDisplay: (id) =>
         fsMod.updateDoc(fsMod.doc(db, "displays", id), {
           cheerCount: fsMod.increment(1),
+          updatedAt: fsMod.serverTimestamp(),
+        }),
+      checkInDisplay: (id, status) =>
+        fsMod.updateDoc(fsMod.doc(db, "displays", id), {
+          [status === "lit" ? "lastLitAt" : "lastUnlitAt"]: fsMod.serverTimestamp(),
+          updatedAt: fsMod.serverTimestamp(),
+        }),
+      voteWorthTheDrive: (id, delta) =>
+        fsMod.updateDoc(fsMod.doc(db, "displays", id), {
+          worthTheDriveCount: fsMod.increment(delta >= 0 ? 1 : -1),
           updatedAt: fsMod.serverTimestamp(),
         }),
       updateCarolers: (disp, accepting) => {
@@ -2313,30 +3693,949 @@ async function initOptionalFirebase() {
       },
       deletePhoto: (displayId, photoId) =>
         fsMod.deleteDoc(fsMod.doc(db, "displays", displayId, "photos", photoId)),
-      addReport: (displayId, reason) =>
-        fsMod.addDoc(fsMod.collection(db, "reports"), {
-          displayId,
+      addReport: (displayId, reason, details = "") => {
+        const safeId = /^[a-zA-Z0-9_\-]+$/.test(String(displayId || "")) ? String(displayId).slice(0, 128) : "service_app";
+        const safeReason = String(reason || "Feedback").trim().slice(0, 80);
+        const finalReason = safeReason.length >= 3 ? safeReason : "Feedback";
+        return fsMod.addDoc(fsMod.collection(db, "reports"), {
+          displayId: safeId,
           reporterId: auth.currentUser.uid,
-          reason: reason.slice(0, 80),
+          reason: finalReason,
+          details: String(details || "").trim().slice(0, 300),
           createdAt: fsMod.serverTimestamp(),
-        }),
+        });
+      },
+      saveRoute: (routeObj) => {
+        const uid = auth.currentUser?.uid;
+        if (!uid) throw new Error("Sign in with Google first.");
+        return fsMod.addDoc(fsMod.collection(db, "users", uid, "saved_routes"), {
+          userId: uid,
+          name: String(routeObj.name || "Evening Light Drive").trim().slice(0, 80),
+          stopIds: routeObj.stopIds.slice(0, 20),
+          stopTitles: routeObj.stopTitles.slice(0, 20),
+          roundTrip: Boolean(routeObj.roundTrip),
+          totalDistanceMiles: Math.max(0, Math.min(500, Number(routeObj.totalDistanceMiles) || 0)),
+          totalDriveMinutes: Math.max(0, Math.min(600, Math.round(Number(routeObj.totalDriveMinutes) || 0))),
+          dwellMinutesPerStop: Math.max(0, Math.min(60, Math.round(Number(routeObj.dwellMinutesPerStop) || 10))),
+          createdAt: fsMod.serverTimestamp(),
+          updatedAt: fsMod.serverTimestamp(),
+        });
+      },
     };
+
+    // Attempt public live stream immediately so visitors see live pins if rules permit
+    attachPublicSnapshotStream(db, fsMod);
 
     authMod.onAuthStateChanged(auth, (user) => {
       state.user = user || null;
       document.getElementById("authBtnLabel").textContent = user ? (user.displayName?.split(" ")[0] || "Account") : "Google Sign-In";
       if (user) {
         attachPublicSnapshotStream(db, fsMod);
-        enterApp();
-      } else if (unsubscribePublicStream) {
-        unsubscribePublicStream();
-        unsubscribePublicStream = null;
+        syncPendingLocalDisplays();
+        syncPendingReports();
       }
       renderAll();
     });
   } catch (err) {
     console.warn("Firebase web setup skipped:", err);
   }
+}
+
+// Tip Jar (PayPal + OnePay side-by-side)
+function handleTipJarClick(provider) {
+  const saved = readJson(STORAGE_KEYS.tipLinks, {});
+  const customUrl = provider === "paypal" ? saved.paypalUrl : saved.onepayUrl;
+  if (customUrl && /^https?:\/\//i.test(customUrl)) {
+    window.open(customUrl, "_blank", "noopener");
+    return;
+  }
+  const label = provider === "paypal" ? "PayPal (e.g. https://paypal.me/yourname)" : "OnePay link (e.g. https://onepay.com/...)";
+  const entered = window.prompt(`Enter your ${label} to open and save it for this browser, or cancel:`, "");
+  if (entered && /^https?:\/\//i.test(entered.trim())) {
+    const clean = entered.trim();
+    if (provider === "paypal") saved.paypalUrl = clean;
+    else saved.onepayUrl = clean;
+    writeJson(STORAGE_KEYS.tipLinks, saved);
+    window.open(clean, "_blank", "noopener");
+    showToast(`${provider === "paypal" ? "PayPal" : "OnePay"} tip link saved!`);
+  } else if (entered !== null) {
+    showToast("Thank you for wanting to tip TwinkleMap! Add your PayPal or OnePay link in config to go live.");
+  }
+}
+
+function openHelpModal() {
+  document.getElementById("helpModal")?.classList.remove("hidden");
+}
+
+function closeHelpModal() {
+  document.getElementById("helpModal")?.classList.add("hidden");
+}
+
+// Community Feedback & Location Fix Form
+const BUG_FIX_REASONS = {
+  LOCATION: [
+    "Wrong pin spot",
+    "Lights dark / gone",
+    "Wrong hours / info",
+    "Photo / safety issue",
+  ],
+  SERVICE: [
+    "GPS / blue dot issue",
+    "Map / satellite view",
+    "Route / cruise bug",
+    "Camera / photo upload",
+    "Suggestion / other",
+  ],
+};
+
+function removeBugFixDraftMarker() {
+  if (bugFixDraftMarker && map) {
+    map.removeLayer(bugFixDraftMarker);
+  }
+  bugFixDraftMarker = null;
+}
+
+function placeBugFixDraftMarker(lat, lng) {
+  state.bugSuggestedLatLng = { lat, lng };
+  const hint = document.getElementById("bugPickCoordHint");
+  if (hint) hint.textContent = `Spot set: ${lat.toFixed(5)}, ${lng.toFixed(5)} (drag to refine)`;
+  if (!map || !window.L) return;
+  if (!bugFixDraftMarker) {
+    const icon = L.divIcon({
+      className: "",
+      html: `<div class="twinkle-fix-pin" title="Drag onto the house">&#128205;</div>`,
+      iconSize: [38, 38],
+      iconAnchor: [19, 19],
+    });
+    bugFixDraftMarker = L.marker([lat, lng], { icon, draggable: true, zIndexOffset: 920 }).addTo(map);
+    bugFixDraftMarker.on("dragend", () => {
+      const pos = bugFixDraftMarker.getLatLng();
+      state.bugSuggestedLatLng = { lat: pos.lat, lng: pos.lng };
+      const h = document.getElementById("bugPickCoordHint");
+      if (h) h.textContent = `Spot set: ${pos.lat.toFixed(5)}, ${pos.lng.toFixed(5)}`;
+    });
+  } else {
+    bugFixDraftMarker.setLatLng([lat, lng]);
+  }
+}
+
+function updateBugFixCoordSummary() {
+  const txt = document.getElementById("bugSuggestedCoordText");
+  const clr = document.getElementById("bugClearCoordBtn");
+  if (state.bugSuggestedLatLng) {
+    if (txt) {
+      txt.textContent = `Suggested spot attached: ${state.bugSuggestedLatLng.lat.toFixed(5)}, ${state.bugSuggestedLatLng.lng.toFixed(5)}`;
+    }
+    clr?.classList.remove("hidden");
+  } else {
+    if (txt) {
+      txt.textContent = "Optional: capture a better pin spot so we can move it off the road or water.";
+    }
+    clr?.classList.add("hidden");
+  }
+}
+
+function renderBugReasonChips() {
+  const wrap = document.getElementById("bugReasonChips");
+  if (!wrap) return;
+  const list = BUG_FIX_REASONS[state.bugFixMode] || BUG_FIX_REASONS.LOCATION;
+  if (!list.includes(state.bugSelectedReason)) {
+    state.bugSelectedReason = list[0];
+  }
+  wrap.innerHTML = list
+    .map(
+      (r) =>
+        `<button type="button" class="chip ${state.bugSelectedReason === r ? "active" : ""}" data-bug-reason="${escapeHtml(r)}">${escapeHtml(r)}</button>`
+    )
+    .join("");
+  wrap.querySelectorAll("[data-bug-reason]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.bugSelectedReason = btn.dataset.bugReason;
+      renderBugReasonChips();
+    });
+  });
+}
+
+function renderBugTargetSelect() {
+  const sel = document.getElementById("bugTargetSelect");
+  if (!sel) return;
+  const list = allDisplays().slice().sort((a, b) => a.title.localeCompare(b.title));
+  sel.innerHTML = list
+    .map((d) => `<option value="${escapeHtml(d.id)}">${escapeHtml(d.title)} — ${escapeHtml(d.neighborhood)}</option>`)
+    .join("");
+  if (state.bugTargetDisplayId && list.some((d) => d.id === state.bugTargetDisplayId)) {
+    sel.value = state.bugTargetDisplayId;
+  } else if (list.length) {
+    state.bugTargetDisplayId = list[0].id;
+    sel.value = list[0].id;
+  }
+}
+
+function serviceDiagnosticTag() {
+  const mapMode = state.satelliteMap ? "Satellite" : state.nightMap ? "NightMap" : "LightMap";
+  const gps = state.currentLocation ? "GPS ok" : "No GPS";
+  return `${mapMode}, ${gps}`;
+}
+
+function renderRecentFixes() {
+  const wrap = document.getElementById("recentFixesWrap");
+  const listEl = document.getElementById("recentFixesList");
+  if (!wrap || !listEl) return;
+  const items = state.pendingReports.slice(0, 5);
+  wrap.classList.toggle("hidden", items.length === 0);
+  if (!items.length) return;
+  listEl.innerHTML = items
+    .map(
+      (r) => `
+      <div class="fix-history-item">
+        <div>
+          <strong>${escapeHtml(r.reason)}</strong>
+          <div class="muted">${escapeHtml(r.targetTitle || "TwinkleMap Service")}${r.details ? ` — ${escapeHtml(r.details)}` : ""}</div>
+        </div>
+        <span class="badge ${r.synced ? "badge-green" : "badge-gold"}">${r.synced ? "Sent ✓" : "Saved"}</span>
+      </div>`
+    )
+    .join("");
+}
+
+function setBugFixMode(mode) {
+  state.bugFixMode = mode === "SERVICE" ? "SERVICE" : "LOCATION";
+  const isService = state.bugFixMode === "SERVICE";
+  document.getElementById("bugModeLocationBtn")?.classList.toggle("active", !isService);
+  document.getElementById("bugModeServiceBtn")?.classList.toggle("active", isService);
+  document.getElementById("bugLocationTargetBox")?.classList.toggle("hidden", isService);
+  document.getElementById("bugPinNudgeBox")?.classList.toggle("hidden", isService);
+  const ctxEl = document.getElementById("bugContextPreview");
+  if (ctxEl) {
+    ctxEl.textContent = `App context attached: ${serviceDiagnosticTag()}`;
+    ctxEl.classList.toggle("hidden", !isService);
+  }
+  renderBugReasonChips();
+}
+
+function openBugFixModal({ mode = "LOCATION", display = null } = {}) {
+  state.bugFixMode = mode === "SERVICE" ? "SERVICE" : "LOCATION";
+  state.bugTargetDisplayId = display?.id || state.bugTargetDisplayId;
+  state.bugSuggestedLatLng = null;
+  const detailsEl = document.getElementById("bugDetailsInput");
+  if (detailsEl) detailsEl.value = "";
+  renderBugTargetSelect();
+  setBugFixMode(state.bugFixMode);
+  updateBugFixCoordSummary();
+  renderRecentFixes();
+  document.getElementById("bugFixModal")?.classList.remove("hidden");
+}
+
+function closeBugFixModal() {
+  document.getElementById("bugFixModal")?.classList.add("hidden");
+}
+
+function startBugMapPick() {
+  const target = allDisplays().find((x) => x.id === state.bugTargetDisplayId);
+  const startLat = state.bugSuggestedLatLng?.lat ?? target?.latitude ?? state.currentLocation?.lat ?? DEFAULT_CENTER.lat;
+  const startLng = state.bugSuggestedLatLng?.lng ?? target?.longitude ?? state.currentLocation?.lng ?? DEFAULT_CENTER.lng;
+  state.bugPickOnMapActive = true;
+  closeBugFixModal();
+  switchTab("explore");
+  document.getElementById("bugMapPickBar")?.classList.remove("hidden");
+  document.getElementById("easyDropPinBtn")?.classList.add("hidden");
+  placeBugFixDraftMarker(startLat, startLng);
+  map?.setView([startLat, startLng], 18, { animate: true });
+}
+
+function stopBugMapPick(keepCoords) {
+  state.bugPickOnMapActive = false;
+  if (!keepCoords) state.bugSuggestedLatLng = null;
+  removeBugFixDraftMarker();
+  document.getElementById("bugMapPickBar")?.classList.add("hidden");
+  if (!state.easyDropActive) {
+    document.getElementById("easyDropPinBtn")?.classList.remove("hidden");
+  }
+  updateBugFixCoordSummary();
+  document.getElementById("bugFixModal")?.classList.remove("hidden");
+}
+
+async function syncPendingReports() {
+  if (!state.cloudEnabled || !state.user || !state.firebaseApi) return;
+  const unsynced = state.pendingReports.filter((r) => !r.synced);
+  if (!unsynced.length) return;
+  let count = 0;
+  for (const item of unsynced) {
+    try {
+      await state.firebaseApi.addReport(item.displayId, item.reason, item.details);
+      item.synced = true;
+      count++;
+    } catch {
+      // Keep queued
+    }
+  }
+  if (count > 0) {
+    writeJson(STORAGE_KEYS.reports, state.pendingReports);
+    renderRecentFixes();
+    showToast(`Synced ${count} saved feedback item${count === 1 ? "" : "s"}!`);
+  }
+}
+
+async function submitBugFixFeedback() {
+  const isService = state.bugFixMode === "SERVICE";
+  const targetId = isService
+    ? "service_app"
+    : document.getElementById("bugTargetSelect")?.value || state.bugTargetDisplayId || "service_app";
+  const targetDisplay = isService ? null : allDisplays().find((x) => x.id === targetId);
+  const targetTitle = isService ? "TwinkleMap Service" : targetDisplay?.title || "Light Display";
+  const rawNote = (document.getElementById("bugDetailsInput")?.value || "").trim();
+  const reasonPrefix = isService ? "Service Feedback" : "Location Fix";
+  const fullReason = `${reasonPrefix}: ${state.bugSelectedReason}`.slice(0, 80);
+
+  const parts = [];
+  if (state.bugSuggestedLatLng && !isService) {
+    parts.push(`[Pin fix: ${state.bugSuggestedLatLng.lat.toFixed(5)},${state.bugSuggestedLatLng.lng.toFixed(5)}]`);
+  }
+  if (!isService && targetDisplay) {
+    parts.push(`[${targetTitle.slice(0, 48)}]`);
+  }
+  if (rawNote) parts.push(rawNote);
+  if (isService) parts.push(`[${serviceDiagnosticTag()}]`);
+  const fullDetails = parts.join(" ").trim().slice(0, 300);
+
+  let synced = false;
+  if (state.cloudEnabled && state.user && state.firebaseApi) {
+    try {
+      await state.firebaseApi.addReport(targetId, fullReason, fullDetails);
+      synced = true;
+    } catch {
+      synced = false;
+    }
+  }
+
+  state.pendingReports = [
+    {
+      id: "rep_" + Date.now().toString(36),
+      displayId: targetId,
+      targetTitle,
+      reason: fullReason,
+      details: fullDetails,
+      synced,
+      createdAtMs: Date.now(),
+    },
+    ...state.pendingReports,
+  ].slice(0, 20);
+  writeJson(STORAGE_KEYS.reports, state.pendingReports);
+
+  const detailsEl = document.getElementById("bugDetailsInput");
+  if (detailsEl) detailsEl.value = "";
+  state.bugSuggestedLatLng = null;
+  updateBugFixCoordSummary();
+  renderRecentFixes();
+
+  if (synced) {
+    showToast("Thanks! Sent straight to TwinkleMap crew ✨");
+  } else if (state.cloudEnabled) {
+    showToast("Feedback saved! Sign in to sync live, or tap Post on GitHub.");
+  } else {
+    showToast("Feedback saved on this device! You can also post on GitHub.");
+  }
+}
+
+function openGithubIssueForFeedback() {
+  const isService = state.bugFixMode === "SERVICE";
+  const targetId = isService ? "service_app" : document.getElementById("bugTargetSelect")?.value || state.bugTargetDisplayId;
+  const targetDisplay = isService ? null : allDisplays().find((x) => x.id === targetId);
+  const rawNote = (document.getElementById("bugDetailsInput")?.value || "").trim();
+  const title = isService
+    ? `[Service Feedback] ${state.bugSelectedReason}`
+    : `[Location Fix] ${targetDisplay?.title || "Pin"} — ${state.bugSelectedReason}`;
+  const bodyLines = [
+    `**Type:** ${isService ? "App / Service" : "Location Fix"}`,
+    targetDisplay ? `**Location:** ${targetDisplay.title} (${targetDisplay.addressLabel})` : null,
+    `**Issue:** ${state.bugSelectedReason}`,
+    state.bugSuggestedLatLng
+      ? `**Suggested Pin Coordinates:** ${state.bugSuggestedLatLng.lat.toFixed(5)}, ${state.bugSuggestedLatLng.lng.toFixed(5)}`
+      : null,
+    rawNote ? `**Details:** ${rawNote}` : null,
+    `**Context:** ${serviceDiagnosticTag()} • twinklemap.app`,
+  ].filter(Boolean);
+  const url = `https://github.com/gracemaxinejackson-us/Twinkle-Maps-/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(bodyLines.join("\n"))}`;
+  window.open(url, "_blank", "noopener");
+}
+
+// Move Pin Mode (Easy Drop, Full Form, and Post-Upload Pin Adjustment)
+function removeMovePinDraftMarker() {
+  if (movePinDraftMarker && map) {
+    map.removeLayer(movePinDraftMarker);
+  }
+  movePinDraftMarker = null;
+}
+
+function updateMovePinCoordHint(lat, lng) {
+  const hintEl = document.getElementById("movePinCoordHint");
+  if (!hintEl) return;
+  hintEl.textContent = `Spot: ${lat.toFixed(5)}, ${lng.toFixed(5)} • Drag pin or tap map, then Save Spot`;
+}
+
+function placeMovePinDraftMarker(lat, lng) {
+  if (!state.movePinContext) return;
+  state.movePinContext.lat = lat;
+  state.movePinContext.lng = lng;
+  updateMovePinCoordHint(lat, lng);
+  if (!map || !window.L) return;
+  removeMovePinDraftMarker();
+  const icon = L.divIcon({
+    className: "",
+    html: `<div class="twinkle-draft-pin" title="Drag pin onto the lights">&#128205;</div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+  });
+  movePinDraftMarker = L.marker([lat, lng], { icon, draggable: true, zIndexOffset: 960 }).addTo(map);
+  movePinDraftMarker.on("dragend", () => {
+    const pos = movePinDraftMarker.getLatLng();
+    if (state.movePinContext) {
+      state.movePinContext.lat = pos.lat;
+      state.movePinContext.lng = pos.lng;
+      updateMovePinCoordHint(pos.lat, pos.lng);
+    }
+  });
+}
+
+function restoreEasyDraftMarkerAt(lat, lng) {
+  if (!map || !window.L) return;
+  removeEasyDraftMarker();
+  const icon = L.divIcon({
+    className: "",
+    html: `<div class="twinkle-draft-pin" title="Drag me onto the house">&#128205;</div>`,
+    iconSize: [38, 38],
+    iconAnchor: [19, 19],
+  });
+  easyDraftMarker = L.marker([lat, lng], { icon, draggable: true, zIndexOffset: 900 }).addTo(map);
+  easyDraftMarker.on("dragend", () => {
+    const pos = easyDraftMarker.getLatLng();
+    state.easyLatLng = { lat: pos.lat, lng: pos.lng };
+    refreshEasyPinGeocode(pos.lat, pos.lng);
+  });
+}
+
+function startMovePinMode(ctx) {
+  if (state.bugPickOnMapActive) {
+    state.bugPickOnMapActive = false;
+    removeBugFixDraftMarker();
+    document.getElementById("bugMapPickBar")?.classList.add("hidden");
+  }
+  const startLat = ctx.lat ?? state.currentLocation?.lat ?? DEFAULT_CENTER.lat;
+  const startLng = ctx.lng ?? state.currentLocation?.lng ?? DEFAULT_CENTER.lng;
+  state.movePinContext = { ...ctx, lat: startLat, lng: startLng };
+
+  if (ctx.type === "easy") {
+    document.getElementById("easyPinSheet")?.classList.add("hidden");
+    removeEasyDraftMarker();
+  }
+  switchTab("explore");
+  document.querySelector(".explore-layout")?.classList.remove("show-list");
+  const titleEl = document.getElementById("movePinBarTitle");
+  if (titleEl) {
+    titleEl.textContent =
+      ctx.type === "display" && !ctx.canDirectSave
+        ? "📍 Tap map or drag pin to suggest the exact spot"
+        : "📍 Tap map or drag pin onto the exact lights";
+  }
+  document.getElementById("movePinMapBar")?.classList.remove("hidden");
+  renderFloatingBars();
+  placeMovePinDraftMarker(startLat, startLng);
+  map?.setView([startLat, startLng], Math.max(map.getZoom(), 18), { animate: true });
+  showToast("Tap the exact house/lights on the map or drag the gold pin, then tap Save Spot ✓");
+}
+
+function cancelMovePinMode() {
+  const ctx = state.movePinContext;
+  state.movePinContext = null;
+  removeMovePinDraftMarker();
+  document.getElementById("movePinMapBar")?.classList.add("hidden");
+  renderFloatingBars();
+  if (!ctx) return;
+  if (ctx.type === "easy" && state.easyDropActive) {
+    document.getElementById("easyPinSheet")?.classList.remove("hidden");
+    if (state.easyLatLng) {
+      restoreEasyDraftMarkerAt(state.easyLatLng.lat, state.easyLatLng.lng);
+    }
+  } else if (ctx.type === "form") {
+    switchTab("add");
+  } else if (ctx.type === "display" && ctx.displayId) {
+    openDetailModal(ctx.displayId);
+  }
+}
+
+async function confirmMovePinSpot() {
+  const ctx = state.movePinContext;
+  if (!ctx) return;
+  const lat = ctx.lat;
+  const lng = ctx.lng;
+  state.movePinContext = null;
+  removeMovePinDraftMarker();
+  document.getElementById("movePinMapBar")?.classList.add("hidden");
+  renderFloatingBars();
+
+  if (ctx.type === "easy") {
+    state.easyLatLng = { lat, lng };
+    document.getElementById("easyPinSheet")?.classList.remove("hidden");
+    restoreEasyDraftMarkerAt(lat, lng);
+    if (map) {
+      map.setView([lat, lng], Math.max(map.getZoom(), 18), { animate: true });
+      setTimeout(() => map.panBy([0, 95], { animate: true }), 180);
+    }
+    refreshEasyPinGeocode(lat, lng);
+    showToast("Pin moved! Tap Save this house ✨ when ready.");
+    return;
+  }
+
+  if (ctx.type === "form") {
+    state.formLatLng = { lat, lng };
+    switchTab("add");
+    document.getElementById("formCoordStatus").textContent = `Pinned on map: ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+    updateCarolerFormLockState();
+    const isCheer = ctx.streetOnly || document.getElementById("formCategory")?.value === "DRIVE_BY_CHEER";
+    const rev = await reverseGeocodeOsm(lat, lng);
+    if (rev) {
+      const addrEl = document.getElementById("formAddress");
+      const nbEl = document.getElementById("formNeighborhood");
+      const titleEl = document.getElementById("formTitle");
+      if (addrEl) addrEl.value = isCheer ? rev.streetOnly : rev.formatted;
+      if (nbEl && !nbEl.value.trim()) nbEl.value = rev.neighborhood;
+      if (titleEl && !titleEl.value.trim() && rev.road) {
+        titleEl.value = `Lights on ${rev.road}`.slice(0, 80);
+      }
+    }
+    showToast("📍 Pin moved on map!");
+    return;
+  }
+
+  if (ctx.type === "display" && ctx.displayId) {
+    const disp = allDisplays().find((x) => x.id === ctx.displayId);
+    if (!disp) return;
+    if (ctx.canDirectSave) {
+      const rev = await reverseGeocodeOsm(lat, lng);
+      const rawAddr = ctx.streetOnly
+        ? rev?.streetOnly || disp.addressLabel || "Public Street Spot"
+        : rev?.formatted || disp.addressLabel || `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+      const safeAddr = (rawAddr.length >= 3 ? rawAddr : "Public Street Spot").slice(0, 160);
+      const rawNb = rev?.neighborhood || disp.neighborhood || "Neighborhood";
+      const safeNb = (rawNb.length >= 2 ? rawNb : "Neighborhood").slice(0, 60);
+
+      const localIdx = state.userLocalDisplays.findIndex((x) => x.id === disp.id);
+      if (localIdx >= 0) {
+        state.userLocalDisplays[localIdx] = {
+          ...state.userLocalDisplays[localIdx],
+          latitude: lat,
+          longitude: lng,
+          addressLabel: safeAddr,
+          neighborhood: safeNb,
+        };
+        writeJson(STORAGE_KEYS.userDisplays, state.userLocalDisplays);
+      }
+
+      const isCloud = !String(disp.id).startsWith("local_") && state.cloudEnabled && state.user && state.firebaseApi?.movePinLocation;
+      if (isCloud) {
+        try {
+          await state.firebaseApi.movePinLocation(disp.id, lat, lng, safeAddr, safeNb);
+          const cIdx = state.cloudDisplays.findIndex((x) => x.id === disp.id);
+          if (cIdx >= 0) {
+            state.cloudDisplays[cIdx] = {
+              ...state.cloudDisplays[cIdx],
+              latitude: lat,
+              longitude: lng,
+              addressLabel: safeAddr,
+              neighborhood: safeNb,
+            };
+          }
+        } catch {
+          showToast("Saved spot locally; cloud update paused.");
+        }
+      }
+      state.justUploadedDisplayId = null;
+      broadcastLocalSync("pin_moved");
+      renderAll();
+      map?.setView([lat, lng], Math.max(map.getZoom(), 17), { animate: true });
+      openDetailModal(disp.id);
+      showToast("📍 Pin moved to the exact spot!");
+      return;
+    }
+
+    // Non-owner community pin: submit exact Location Fix suggestion
+    const fullReason = "Location Fix: Pin location inaccurate";
+    const fullDetails = `[Pin fix: ${lat.toFixed(5)},${lng.toFixed(5)}] [${disp.title.slice(0, 48)}]`;
+    let synced = false;
+    if (state.cloudEnabled && state.user && state.firebaseApi) {
+      try {
+        await state.firebaseApi.addReport(disp.id, fullReason, fullDetails);
+        synced = true;
+      } catch {
+        synced = false;
+      }
+    }
+    state.pendingReports = [
+      {
+        id: "rep_" + Date.now().toString(36),
+        displayId: disp.id,
+        targetTitle: disp.title,
+        reason: fullReason,
+        details: fullDetails,
+        synced,
+        createdAtMs: Date.now(),
+      },
+      ...state.pendingReports,
+    ].slice(0, 20);
+    writeJson(STORAGE_KEYS.reports, state.pendingReports);
+    renderRecentFixes();
+    state.justUploadedDisplayId = null;
+    openDetailModal(disp.id);
+    showToast(synced ? "📍 Suggested pin move sent for review!" : "📍 Suggested pin move saved locally!");
+  }
+}
+
+// In-Website Turn-by-Turn Navigation Engine (OSRM + Compass Fallback + Voice Cues)
+function bearingCompass(lat1, lng1, lat2, lng2) {
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const y = Math.sin(toRad(lng2 - lng1)) * Math.cos(toRad(lat2));
+  const x =
+    Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+    Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lng2 - lng1));
+  const deg = ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  const dirs = [
+    { label: "north", icon: "⬆️" },
+    { label: "northeast", icon: "↗️" },
+    { label: "east", icon: "➡️" },
+    { label: "southeast", icon: "↘️" },
+    { label: "south", icon: "⬇️" },
+    { label: "southwest", icon: "↙️" },
+    { label: "west", icon: "⬅️" },
+    { label: "northwest", icon: "↖️" },
+  ];
+  return dirs[Math.round(deg / 45) % 8];
+}
+
+function formatNavDistance(meters) {
+  const m = Math.max(0, Number(meters) || 0);
+  if (m < 55) return "Here";
+  const feet = Math.round((m * 3.28084) / 50) * 50;
+  if (feet < 1000) return `In ${Math.max(50, feet)} ft`;
+  return `In ${(m / 1609.344).toFixed(1)} mi`;
+}
+
+function formatOsrmStep(step, stopTitle) {
+  const m = step.maneuver || {};
+  const t = m.type || "";
+  const mod = m.modifier || "";
+  const street = step.name ? ` onto ${step.name}` : "";
+  let icon = "⬆️";
+  let instruction = `Continue${step.name ? ` on ${step.name}` : ""}`;
+
+  if (t === "arrive") {
+    icon = "🏁";
+    instruction = `Arrive at ${stopTitle}`;
+  } else if (t === "depart") {
+    icon = "⬆️";
+    instruction = `Head ${mod || "forward"}${step.name ? ` on ${step.name}` : ""}`;
+  } else if (t === "roundabout" || t === "rotary") {
+    icon = "🔄";
+    instruction = `Take roundabout${m.exit ? ` (exit ${m.exit})` : ""}${street}`;
+  } else if (mod === "uturn") {
+    icon = "↩️";
+    instruction = `Make a U-turn${street}`;
+  } else if (mod.includes("sharp left") || mod === "left") {
+    icon = "⬅️";
+    instruction = `Turn left${street}`;
+  } else if (mod.includes("slight left")) {
+    icon = "↖️";
+    instruction = `Bear left${street}`;
+  } else if (mod.includes("sharp right") || mod === "right") {
+    icon = "➡️";
+    instruction = `Turn right${street}`;
+  } else if (mod.includes("slight right")) {
+    icon = "↗️";
+    instruction = `Bear right${street}`;
+  } else if (t === "merge") {
+    icon = "↗️";
+    instruction = `Merge${street}`;
+  }
+
+  const loc = Array.isArray(m.location) && m.location.length >= 2 ? m.location : [0, 0];
+  return {
+    icon,
+    instruction,
+    lng: loc[0],
+    lat: loc[1],
+    meters: step.distance || 0,
+  };
+}
+
+function speakNavCue(text) {
+  if (!state.navVoiceEnabled || !text || typeof window.speechSynthesis === "undefined") return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.rate = 1.0;
+    utter.pitch = 1.0;
+    window.speechSynthesis.speak(utter);
+  } catch {
+    // Ignore blocked TTS audio
+  }
+}
+
+async function fetchOsrmRoute(originPt, destPt, stopTitle) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6500);
+  try {
+    const coords = `${originPt.lng},${originPt.lat};${destPt.lng},${destPt.lat}`;
+    const url = `https://router.project-osrm.org/route/v1/driving/${coords}?overview=full&geometries=geojson&steps=true`;
+    const res = await fetch(url, { signal: ctrl.signal });
+    if (!res.ok) return null;
+    const data = await res.json();
+    const route = data?.routes?.[0];
+    if (!route?.geometry?.coordinates?.length) return null;
+    const polyline = route.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+    const rawSteps = route.legs?.[0]?.steps || [];
+    const steps = rawSteps.map((s) => formatOsrmStep(s, stopTitle));
+    return {
+      polyline,
+      steps,
+      distanceMeters: route.distance || 0,
+      durationSec: route.duration || 0,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function renderNavPolyline() {
+  if (!navRouteLayer || !window.L) return;
+  navRouteLayer.clearLayers();
+  if (!state.navActive || state.navPolylineCoords.length < 2) return;
+  L.polyline(state.navPolylineCoords, { color: "#082f49", weight: 9, opacity: 0.9 }).addTo(navRouteLayer);
+  L.polyline(state.navPolylineCoords, { color: "#38bdf8", weight: 5, opacity: 0.96 }).addTo(navRouteLayer);
+}
+
+function updateNavHud(posPt = state.currentLocation) {
+  const hud = document.getElementById("navHudBanner");
+  if (!hud) return;
+  if (!state.navActive) {
+    hud.classList.add("hidden");
+    return;
+  }
+  hud.classList.remove("hidden");
+  const stop = state.navStops[state.navStopIdx];
+  if (!stop) return;
+
+  const arrived = state.navArrivedStopIdx === state.navStopIdx;
+  const distToStopMeters = posPt
+    ? haversineMiles(posPt.lat, posPt.lng, stop.latitude, stop.longitude) * 1609.344
+    : null;
+  const step = state.navSteps[state.navStepIdx];
+  const distToStepMeters =
+    posPt && step && step.lat && step.lng
+      ? haversineMiles(posPt.lat, posPt.lng, step.lat, step.lng) * 1609.344
+      : step?.meters ?? distToStopMeters;
+
+  const iconEl = document.getElementById("navManeuverIcon");
+  const distEl = document.getElementById("navTurnDistText");
+  const instEl = document.getElementById("navInstructionText");
+  const metaEl = document.getElementById("navMetaText");
+  const nextBtn = document.getElementById("navNextStopBtn");
+  const voiceBtn = document.getElementById("navVoiceToggleBtn");
+
+  if (arrived) {
+    if (iconEl) iconEl.textContent = "✨";
+    if (distEl) distEl.textContent = "Arrived!";
+    if (instEl) instEl.textContent = stop.title;
+  } else if (step) {
+    if (iconEl) iconEl.textContent = step.icon;
+    if (distEl) distEl.textContent = distToStepMeters !== null ? formatNavDistance(distToStepMeters) : "Follow route";
+    if (instEl) instEl.textContent = step.instruction;
+  } else {
+    if (iconEl) iconEl.textContent = "🧭";
+    if (distEl) distEl.textContent = distToStopMeters !== null ? formatNavDistance(distToStopMeters) : "Ready";
+    if (instEl) instEl.textContent = `Drive to ${stop.title}`;
+  }
+
+  const distMi = distToStopMeters !== null ? `${(distToStopMeters / 1609.344).toFixed(1)} mi away` : "";
+  const radioBit = stop.radioFrequency ? ` • 📻 ${stop.radioFrequency}` : "";
+  const addrBit = isLocationPublic(stop, viewerUid()) && stop.addressLabel ? ` • ${stop.addressLabel}` : "";
+  if (metaEl) {
+    metaEl.textContent = `Stop ${state.navStopIdx + 1}/${state.navStops.length}${distMi ? ` • ${distMi}` : ""}${radioBit}${addrBit}`;
+  }
+  if (nextBtn) {
+    nextBtn.textContent = state.navStopIdx + 1 < state.navStops.length ? "Next Stop →" : "Finish Tour ✓";
+  }
+  if (voiceBtn) {
+    voiceBtn.textContent = state.navVoiceEnabled ? "🔊 Voice On" : "🔇 Voice Off";
+    voiceBtn.setAttribute("aria-pressed", String(state.navVoiceEnabled));
+  }
+}
+
+async function routeCurrentNavLeg() {
+  const stop = state.navStops[state.navStopIdx];
+  if (!stop) {
+    stopInAppNavigation();
+    return;
+  }
+  state.navSteps = [];
+  state.navStepIdx = 0;
+  state.navPolylineCoords = [];
+  state.navLastSpokenStep = -1;
+  state.navArrivedStopIdx = -1;
+  renderNavPolyline();
+  updateNavHud();
+
+  const originPt = state.currentLocation || (map ? { lat: map.getCenter().lat, lng: map.getCenter().lng } : null);
+  const destPt = { lat: stop.latitude, lng: stop.longitude };
+
+  if (originPt) {
+    const osrm = await fetchOsrmRoute(originPt, destPt, stop.title);
+    if (!state.navActive || state.navStops[state.navStopIdx]?.id !== stop.id) return;
+    if (osrm) {
+      state.navPolylineCoords = osrm.polyline;
+      state.navSteps = osrm.steps;
+    } else {
+      const dir = bearingCompass(originPt.lat, originPt.lng, destPt.lat, destPt.lng);
+      state.navPolylineCoords = [
+        [originPt.lat, originPt.lng],
+        [destPt.lat, destPt.lng],
+      ];
+      state.navSteps = [
+        {
+          icon: dir.icon,
+          instruction: `Head ${dir.label} toward ${stop.title}`,
+          lat: destPt.lat,
+          lng: destPt.lng,
+          meters: haversineMiles(originPt.lat, originPt.lng, destPt.lat, destPt.lng) * 1609.344,
+        },
+      ];
+    }
+    renderNavPolyline();
+    if (map) {
+      if (state.currentLocation && state.followMyDot) {
+        map.setView([state.currentLocation.lat, state.currentLocation.lng], 16, { animate: true });
+      } else if (state.navPolylineCoords.length >= 2) {
+        map.fitBounds(state.navPolylineCoords, { padding: [70, 70], maxZoom: 16 });
+      }
+    }
+  } else if (map) {
+    map.setView([destPt.lat, destPt.lng], 16, { animate: true });
+  }
+
+  updateNavHud();
+  if (state.navSteps[0]) {
+    state.navLastSpokenStep = 0;
+    speakNavCue(state.navSteps[0].instruction);
+  }
+}
+
+async function startInAppNavigation(rawStops, opts = {}) {
+  const stops = (rawStops || []).filter(Boolean).slice(0, 15);
+  if (!stops.length) {
+    showToast("Select at least 1 stop to navigate.");
+    return;
+  }
+  closeDetailModal();
+  switchTab("explore");
+  document.querySelector(".explore-layout")?.classList.remove("show-list");
+
+  state.navActive = true;
+  state.navStops = stops;
+  state.navStopIdx = 0;
+  state.navArrivedStopIdx = -1;
+  state.followMyDot = true;
+  updateMyDotButton();
+  startLiveBlueDotWatch();
+  renderFloatingBars();
+
+  if (!state.currentLocation && navigator.geolocation) {
+    const gpsFix = await new Promise((resolve) => {
+      const t = setTimeout(() => resolve(null), 2600);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          clearTimeout(t);
+          resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {
+          clearTimeout(t);
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 2500 }
+      );
+    });
+    if (gpsFix) handleGpsUpdate(gpsFix.lat, gpsFix.lng, false);
+  }
+
+  await routeCurrentNavLeg();
+  if (opts.roundTrip && stops.length > 1) {
+    showToast(`🧭 Guiding ${stops.length} stops right inside TwinkleMap!`);
+  } else {
+    showToast(`🧭 Navigating to ${stops[0].title}`);
+  }
+}
+
+function updateNavProgress(pt) {
+  if (!state.navActive) return;
+  const stop = state.navStops[state.navStopIdx];
+  if (!stop) return;
+
+  const distToStopMeters = haversineMiles(pt.lat, pt.lng, stop.latitude, stop.longitude) * 1609.344;
+  if (distToStopMeters <= 55 && state.navArrivedStopIdx !== state.navStopIdx) {
+    state.navArrivedStopIdx = state.navStopIdx;
+    const radioSpeech = stop.radioFrequency ? `. Tune radio to ${stop.radioFrequency}` : "";
+    speakNavCue(`Arrived at ${stop.title}${radioSpeech}`);
+    showToast(`✨ Arrived at ${stop.title}!`);
+    updateNavHud(pt);
+    return;
+  }
+
+  if (state.navSteps.length > 1 && state.navStepIdx < state.navSteps.length - 1) {
+    const currStep = state.navSteps[state.navStepIdx];
+    const nextStep = state.navSteps[state.navStepIdx + 1];
+    if (nextStep && nextStep.lat && nextStep.lng) {
+      const distToNextMeters = haversineMiles(pt.lat, pt.lng, nextStep.lat, nextStep.lng) * 1609.344;
+      if (distToNextMeters <= 38 || (currStep.lat && currStep.lng && haversineMiles(pt.lat, pt.lng, currStep.lat, currStep.lng) * 1609.344 <= 28 && state.navStepIdx === 0)) {
+        state.navStepIdx++;
+      }
+    }
+  }
+
+  if (state.navStepIdx !== state.navLastSpokenStep && state.navSteps[state.navStepIdx]) {
+    state.navLastSpokenStep = state.navStepIdx;
+    speakNavCue(state.navSteps[state.navStepIdx].instruction);
+  }
+
+  updateNavHud(pt);
+}
+
+function advanceNavStop() {
+  if (!state.navActive) return;
+  if (state.navStopIdx + 1 >= state.navStops.length) {
+    showToast("🎉 Holiday light tour complete!");
+    stopInAppNavigation();
+    return;
+  }
+  state.navStopIdx++;
+  routeCurrentNavLeg();
+}
+
+function stopInAppNavigation() {
+  state.navActive = false;
+  state.navStops = [];
+  state.navStopIdx = 0;
+  state.navSteps = [];
+  state.navStepIdx = 0;
+  state.navPolylineCoords = [];
+  state.navLastSpokenStep = -1;
+  state.navArrivedStopIdx = -1;
+  navRouteLayer?.clearLayers();
+  try {
+    window.speechSynthesis?.cancel();
+  } catch {
+    // Ignore
+  }
+  updateNavHud();
+  renderFloatingBars();
 }
 
 // Event Bindings & Boot
@@ -2349,7 +4648,7 @@ function wireEvents() {
     const noticeEl = document.getElementById("entryAuthNotice");
     if (!state.cloudEnabled || !state.firebaseApi) {
       if (noticeEl) {
-        noticeEl.textContent = "Google Sign-In activates once your Firebase Web config is added. Tap \"Enter Map (Use as Guest)\" above to explore, cheer, and pin lights right away!";
+        noticeEl.textContent = "Google Sign-In activates once Firebase Web config is added. Tap \"Enter TwinkleMap\" above to explore & drop pins right away!";
         noticeEl.classList.remove("hidden");
       }
       return;
@@ -2365,12 +4664,144 @@ function wireEvents() {
     }
   });
 
-  document.getElementById("brandHomeBtn")?.addEventListener("click", () => {
+  // Twinkle icon morphs into ? for info/help modal
+  document.getElementById("brandHomeBtn")?.addEventListener("click", openHelpModal);
+  document.getElementById("closeHelpModalBtn")?.addEventListener("click", closeHelpModal);
+  document.getElementById("helpModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "helpModal") closeHelpModal();
+  });
+  document.getElementById("helpShowWelcomeBtn")?.addEventListener("click", () => {
+    closeHelpModal();
     showEntryPage();
+  });
+  document.getElementById("helpShareLinkBtn")?.addEventListener("click", async () => {
+    await navigator.clipboard?.writeText(APP_PUBLIC_URL);
+    showToast(`Copied ${APP_PUBLIC_URL}!`);
+  });
+  document.getElementById("helpReportBugBtn")?.addEventListener("click", () => {
+    closeHelpModal();
+    openBugFixModal({ mode: "SERVICE" });
+  });
+  document.getElementById("savedFeedbackBtn")?.addEventListener("click", () => {
+    openBugFixModal({ mode: "SERVICE" });
+  });
+
+  // Feedback & Location Fix Modal events
+  document.getElementById("closeBugFixModalBtn")?.addEventListener("click", closeBugFixModal);
+  document.getElementById("bugFixModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "bugFixModal") closeBugFixModal();
+  });
+  document.getElementById("bugModeLocationBtn")?.addEventListener("click", () => setBugFixMode("LOCATION"));
+  document.getElementById("bugModeServiceBtn")?.addEventListener("click", () => setBugFixMode("SERVICE"));
+  document.getElementById("bugTargetSelect")?.addEventListener("change", (e) => {
+    state.bugTargetDisplayId = e.target.value;
+    state.bugSuggestedLatLng = null;
+    updateBugFixCoordSummary();
+  });
+  document.getElementById("bugPickOnMapBtn")?.addEventListener("click", startBugMapPick);
+  document.getElementById("bugPickSatBtn")?.addEventListener("click", toggleSatelliteMode);
+  document.getElementById("confirmBugPickBtn")?.addEventListener("click", () => stopBugMapPick(true));
+  document.getElementById("cancelBugPickBtn")?.addEventListener("click", () => stopBugMapPick(false));
+  document.getElementById("bugUseGpsBtn")?.addEventListener("click", () => {
+    if (state.currentLocation) {
+      state.bugSuggestedLatLng = { ...state.currentLocation };
+      updateBugFixCoordSummary();
+      showToast("Attached your current GPS spot!");
+      return;
+    }
+    if (!navigator.geolocation) return showToast("GPS unavailable in this browser.");
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, false);
+        state.bugSuggestedLatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        updateBugFixCoordSummary();
+        showToast("Attached your current GPS spot!");
+      },
+      () => showToast("Allow GPS access or use Tap Map to Nudge Pin.")
+    );
+  });
+  document.getElementById("bugClearCoordBtn")?.addEventListener("click", () => {
+    state.bugSuggestedLatLng = null;
+    updateBugFixCoordSummary();
+  });
+  document.getElementById("submitBugFixBtn")?.addEventListener("click", submitBugFixFeedback);
+  document.getElementById("bugGithubBtn")?.addEventListener("click", openGithubIssueForFeedback);
+
+  // Three-line (☰) & Three-dot (⋮) Topbar Menus + Collapsible Filters Drawer
+  const closeTopMenus = () => {
+    document.getElementById("lineMenuPopover")?.classList.add("hidden");
+    document.getElementById("moreMenuPopover")?.classList.add("hidden");
+    document.getElementById("lineMenuBtn")?.setAttribute("aria-expanded", "false");
+    document.getElementById("moreMenuBtn")?.setAttribute("aria-expanded", "false");
+  };
+
+  const toggleTopMenu = (btnId, popId) => {
+    const pop = document.getElementById(popId);
+    const btn = document.getElementById(btnId);
+    if (!pop || !btn) return;
+    const willOpen = pop.classList.contains("hidden");
+    closeTopMenus();
+    if (willOpen) {
+      pop.classList.remove("hidden");
+      btn.setAttribute("aria-expanded", "true");
+    }
+  };
+
+  document.getElementById("lineMenuBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleTopMenu("lineMenuBtn", "lineMenuPopover");
+  });
+  document.getElementById("moreMenuBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleTopMenu("moreMenuBtn", "moreMenuPopover");
+  });
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest?.(".menu-anchor")) closeTopMenus();
+  });
+
+  document.querySelectorAll("[data-menu-tab]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      closeTopMenus();
+      switchTab(btn.dataset.menuTab);
+    });
+  });
+
+  const toggleExtraFilters = () => {
+    const drawer = document.getElementById("extraFiltersDrawer");
+    const btn = document.getElementById("filterMenuToggleBtn");
+    if (!drawer) return;
+    const willOpen = drawer.classList.contains("hidden");
+    drawer.classList.toggle("hidden", !willOpen);
+    btn?.classList.toggle("active", willOpen);
+    btn?.setAttribute("aria-expanded", willOpen ? "true" : "false");
+  };
+  document.getElementById("filterMenuToggleBtn")?.addEventListener("click", toggleExtraFilters);
+  document.getElementById("menuToggleFiltersBtn")?.addEventListener("click", () => {
+    closeTopMenus();
+    switchTab("explore");
+    document.querySelector(".explore-layout")?.classList.add("show-list");
+    const drawer = document.getElementById("extraFiltersDrawer");
+    if (drawer?.classList.contains("hidden")) toggleExtraFilters();
+  });
+  document.getElementById("menuSaveDriveBtn")?.addEventListener("click", () => {
+    closeTopMenus();
+    switchTab("explore");
+    document.getElementById("cruiseChip")?.click();
+  });
+  document.getElementById("menuFeedbackBtn")?.addEventListener("click", () => {
+    closeTopMenus();
+    openBugFixModal({ mode: "SERVICE" });
+  });
+  document.getElementById("menuHelpBtn")?.addEventListener("click", () => {
+    closeTopMenus();
+    openHelpModal();
   });
 
   document.querySelectorAll(".nav-btn").forEach((btn) =>
-    btn.addEventListener("click", () => switchTab(btn.dataset.tab))
+    btn.addEventListener("click", () => {
+      closeTopMenus();
+      switchTab(btn.dataset.tab);
+    })
   );
 
   document.getElementById("searchInput").addEventListener("input", (e) => {
@@ -2380,51 +4811,64 @@ function wireEvents() {
   });
 
   document.getElementById("mapStyleBtn").addEventListener("click", () => {
+    closeTopMenus();
+    state.satelliteMap = false;
     state.nightMap = !state.nightMap;
+    localStorage.setItem(STORAGE_KEYS.satelliteMap, "false");
     localStorage.setItem(STORAGE_KEYS.nightMap, String(state.nightMap));
     applyMapTiles();
   });
 
+  document.getElementById("satelliteBtn")?.addEventListener("click", () => {
+    closeTopMenus();
+    toggleSatelliteMode();
+  });
+  document.getElementById("mapSatBtn")?.addEventListener("click", toggleSatelliteMode);
+  document.getElementById("easySatToggleBtn")?.addEventListener("click", toggleSatelliteMode);
+
   document.getElementById("shareAppBtn").addEventListener("click", async () => {
-    const shareUrl = window.location.href;
+    closeTopMenus();
     if (navigator.share) {
       try {
-        await navigator.share({ title: "TwinkleMap", text: "Check out holiday lights near us on TwinkleMap!", url: shareUrl });
+        await navigator.share({ title: "TwinkleMap", text: "Explore holiday lights near us on TwinkleMap!", url: APP_PUBLIC_URL });
         return;
       } catch {
         // Fallback to clipboard copy
       }
     }
-    await navigator.clipboard?.writeText(shareUrl);
-    showToast("TwinkleMap link copied to clipboard!");
+    await navigator.clipboard?.writeText(APP_PUBLIC_URL);
+    showToast(`Copied ${APP_PUBLIC_URL}!`);
   });
 
   document.getElementById("authBtn").addEventListener("click", async () => {
+    closeTopMenus();
     if (!state.cloudEnabled || !state.firebaseApi) {
-      showToast("Running in free Local Browser Mode (add firebase-config.js to sync Google Sign-In & Firestore).");
+      showToast("Running in Local Mode (add firebase-config.js to sync Google Sign-In & Firestore).");
       return;
     }
     if (state.user) await state.firebaseApi.signOut();
     else await state.firebaseApi.signIn();
   });
 
-  // Optional first-visit install banner
-  const installBannerEl = document.getElementById("installBanner");
-  if (installBannerEl && !localStorage.getItem(STORAGE_KEYS.installDismissed)) {
-    installBannerEl.classList.remove("hidden");
-  }
-  document.getElementById("bannerDismissBtn")?.addEventListener("click", () => {
-    localStorage.setItem(STORAGE_KEYS.installDismissed, "1");
-    installBannerEl?.classList.add("hidden");
-  });
-  document.getElementById("bannerCopyLinkBtn")?.addEventListener("click", async () => {
-    await navigator.clipboard?.writeText(window.location.href);
-    showToast("App link copied!");
+  document.getElementById("syncPendingBtn")?.addEventListener("click", async () => {
+    if (!state.cloudEnabled || !state.firebaseApi) {
+      showToast("Add your Firebase Web config in firebase-config.js to sync pins across visitors.");
+      return;
+    }
+    if (!state.user) {
+      try {
+        await state.firebaseApi.signIn();
+      } catch {
+        return;
+      }
+    }
+    await syncPendingLocalDisplays();
   });
 
-  // Mobile map/list toggle
+  // Mobile map/list toggle + Swipe-away menu & collapsible sidebar gestures
   const exploreLayout = document.querySelector(".explore-layout");
   document.getElementById("mobileShowListBtn").addEventListener("click", () => {
+    setMapMenuHidden(false);
     exploreLayout.classList.add("show-list");
   });
   document.getElementById("mobileToggleMapBtn").addEventListener("click", () => {
@@ -2432,21 +4876,313 @@ function wireEvents() {
     if (map) setTimeout(() => map.invalidateSize(), 60);
   });
 
-  // Cruise & Multi-select
-  document.getElementById("cruiseChip").addEventListener("click", toggleCruiseMode);
-  document.getElementById("stopCruiseBtn").addEventListener("click", stopCruiseMode);
-  document.getElementById("dropPinBtn").addEventListener("click", dropCruisePin);
+  document.getElementById("desktopSidebarToggleBtn")?.addEventListener("click", () => {
+    setSidebarCollapsed(!state.sidebarCollapsed);
+  });
+
+  const restoreBtn = document.getElementById("mapMenuRestoreBtn");
+  restoreBtn?.addEventListener("click", () => setMapMenuHidden(false));
+  let restoreTouchY = null;
+  restoreBtn?.addEventListener("touchstart", (e) => {
+    restoreTouchY = e.touches?.[0]?.clientY ?? null;
+  }, { passive: true });
+  restoreBtn?.addEventListener("touchend", (e) => {
+    const endY = e.changedTouches?.[0]?.clientY ?? null;
+    if (restoreTouchY !== null && endY !== null && endY - restoreTouchY > 18) {
+      setMapMenuHidden(false);
+    }
+    restoreTouchY = null;
+  }, { passive: true });
+
+  // Swipe up on the top bar to tuck the menu away while exploring the map
+  const topbarEl = document.getElementById("appTopbar");
+  let topbarTouchStart = null;
+  topbarEl?.addEventListener("touchstart", (e) => {
+    const t = e.touches?.[0];
+    topbarTouchStart = t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  topbarEl?.addEventListener("touchend", (e) => {
+    const t = e.changedTouches?.[0];
+    if (!topbarTouchStart || !t) return;
+    const dy = t.clientY - topbarTouchStart.y;
+    const dx = Math.abs(t.clientX - topbarTouchStart.x);
+    topbarTouchStart = null;
+    if (dy < -26 && dy < -dx && document.getElementById("viewExplore")?.classList.contains("active")) {
+      setMapMenuHidden(true);
+    }
+  }, { passive: true });
+
+  // Swipe down near the top edge of the map to pull the menu back down
+  const mapPanelEl = document.getElementById("mapPanel");
+  let mapEdgeTouchY = null;
+  mapPanelEl?.addEventListener("touchstart", (e) => {
+    if (!state.mapMenuHidden) {
+      mapEdgeTouchY = null;
+      return;
+    }
+    const t = e.touches?.[0];
+    const rect = mapPanelEl.getBoundingClientRect();
+    mapEdgeTouchY = t && t.clientY - rect.top <= 64 ? t.clientY : null;
+  }, { passive: true });
+  mapPanelEl?.addEventListener("touchend", (e) => {
+    if (mapEdgeTouchY === null) return;
+    const t = e.changedTouches?.[0];
+    const dy = t ? t.clientY - mapEdgeTouchY : 0;
+    mapEdgeTouchY = null;
+    if (dy > 28) setMapMenuHidden(false);
+  }, { passive: true });
+
+  // Swipe left on the sidebar list to return to full-screen map
+  const sidebarEl = document.getElementById("sidebarPanel");
+  let sideTouchStart = null;
+  sidebarEl?.addEventListener("touchstart", (e) => {
+    const t = e.touches?.[0];
+    sideTouchStart = t ? { x: t.clientX, y: t.clientY } : null;
+  }, { passive: true });
+  sidebarEl?.addEventListener("touchend", (e) => {
+    const t = e.changedTouches?.[0];
+    if (!sideTouchStart || !t) return;
+    const dx = t.clientX - sideTouchStart.x;
+    const dy = Math.abs(t.clientY - sideTouchStart.y);
+    sideTouchStart = null;
+    if (dx < -55 && Math.abs(dx) > dy * 1.4) {
+      if (window.innerWidth <= 860) {
+        exploreLayout.classList.remove("show-list");
+        if (map) setTimeout(() => map.invalidateSize(), 60);
+      } else {
+        setSidebarCollapsed(true);
+      }
+    }
+  }, { passive: true });
+
+  // Live Save My Drive toggle, save, pause/resume & clear
+  const toggleLiveDrive = () => {
+    state.cruiseTrailActive = !state.cruiseTrailActive;
+    if (state.cruiseTrailActive) {
+      startLiveBlueDotWatch();
+      if (navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, false),
+          () => {},
+          { enableHighAccuracy: true, timeout: 6000 }
+        );
+      }
+      showToast("🔴 Live Drive started! Tap 📍 Drop a pin to add houses in a row.");
+    } else {
+      showToast("Drive paused. Tap Save Drive ✨ to keep it!");
+    }
+    persistActiveDrive();
+    renderAll();
+  };
+
+  document.getElementById("cruiseChip").addEventListener("click", toggleLiveDrive);
+  document.getElementById("stopCruiseBtn").addEventListener("click", toggleLiveDrive);
   document.getElementById("clearTrailBtn").addEventListener("click", () => {
     state.cruiseTrail = [];
+    state.driveStopIds = [];
+    state.cruiseTrailActive = false;
+    persistActiveDrive();
     renderAll();
+    showToast("Cleared current drive.");
+  });
+  document.getElementById("saveDriveBtn")?.addEventListener("click", async () => {
+    const stops = state.driveStopIds
+      .map((id) => allDisplays().find((d) => d.id === id))
+      .filter(Boolean);
+    const trailMiles = computeTrailMiles(state.cruiseTrail);
+    if (!stops.length && state.cruiseTrail.length < 2) {
+      showToast("Drop at least 1 house or drive a bit first to save your drive!");
+      return;
+    }
+    const defaultName = `Light Drive (${stops.length} ${stops.length === 1 ? "house" : "houses"})`;
+    const entered = window.prompt("Name this drive:", defaultName);
+    if (entered === null) return;
+    const driveName = (entered.trim() || defaultName).slice(0, 80);
+
+    // Downsample trail to keep storage compact
+    const compactTrail = state.cruiseTrail.filter((_, idx, arr) => idx === 0 || idx === arr.length - 1 || idx % 2 === 0).slice(-120);
+    let synced = false;
+    if (state.cloudEnabled && state.user && state.firebaseApi && stops.length >= 2) {
+      try {
+        await state.firebaseApi.saveRoute({
+          name: driveName,
+          stopIds: stops.map((d) => d.id),
+          stopTitles: stops.map((d) => d.title),
+          roundTrip: state.roundTrip,
+          totalDistanceMiles: trailMiles || 1.0,
+          totalDriveMinutes: Math.max(5, Math.round((trailMiles || 1.0) * 3.5)),
+          dwellMinutesPerStop: state.dwellMinutes,
+        });
+        synced = true;
+      } catch {
+        synced = false;
+      }
+    }
+
+    const driveRecord = {
+      id: "drv_" + Date.now().toString(36),
+      name: driveName,
+      stopIds: stops.map((d) => d.id),
+      trail: compactTrail,
+      miles: trailMiles,
+      synced,
+      createdAtMs: Date.now(),
+    };
+    state.savedDrives = [driveRecord, ...state.savedDrives].slice(0, 20);
+    writeJson(STORAGE_KEYS.savedDrives, state.savedDrives);
+
+    if (stops.length) {
+      state.activeNamedCruiseId = null;
+      state.selectedStopIds = stops.slice(0, 15).map((d) => d.id);
+    }
+    state.cruiseTrailActive = false;
+    state.driveStopIds = [];
+    persistActiveDrive();
+    renderAll();
+    showToast(`Saved "${driveName}"! View or export it anytime in Route.`);
   });
   document.getElementById("multiSelectChip").addEventListener("click", () => {
     state.multiSelectMode = !state.multiSelectMode;
     renderAll();
   });
 
-  updateLocateButton();
-  document.getElementById("locateMeBtn").addEventListener("click", () => locateMe(true));
+  // "📍 My dot" button — engages follow & recenters; dragging cancels follow
+  document.getElementById("locateMeBtn").addEventListener("click", () => {
+    if (!navigator.geolocation) return showToast("GPS unavailable in this browser.");
+    state.followMyDot = true;
+    updateMyDotButton();
+    startLiveBlueDotWatch();
+    if (state.currentLocation && map) {
+      map.setView([state.currentLocation.lat, state.currentLocation.lng], Math.max(map.getZoom(), 16), { animate: true });
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, true),
+      () => showToast("Allow location access to see your live blue dot."),
+      { enableHighAccuracy: true, timeout: 8000 }
+    );
+  });
+
+  const toggleWorthFilter = () => {
+    state.activeFilter = state.activeFilter === "WORTH_DRIVE" ? "ALL" : "WORTH_DRIVE";
+    renderAll();
+    if (state.activeFilter === "WORTH_DRIVE") {
+      showToast("⭐ Showing Top Rated (3+ Worth the Drive) spots!");
+    }
+  };
+  document.getElementById("topRatedChip")?.addEventListener("click", toggleWorthFilter);
+  document.getElementById("mapWorthFilterBtn")?.addEventListener("click", toggleWorthFilter);
+
+  // Drive-By Cheer Safety & Privacy Modal + 3-Tap Easy Pin Drop Events
+  const closeSafetyModal = () => {
+    state.pendingSafetyCallback = null;
+    document.getElementById("driveBySafetyModal")?.classList.add("hidden");
+  };
+  document.getElementById("safetyCancelBtn")?.addEventListener("click", closeSafetyModal);
+  document.getElementById("driveBySafetyModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "driveBySafetyModal") closeSafetyModal();
+  });
+  document.getElementById("safetyConfirmBtn")?.addEventListener("click", () => {
+    try {
+      sessionStorage.setItem("twinkle_safety_ack", "1");
+      if (document.getElementById("safetySkipTonightCb")?.checked) {
+        localStorage.setItem(`twinkle_safety_ack_${todayYmd()}`, "1");
+      }
+    } catch {
+      // Ignore storage limits
+    }
+    const cb = state.pendingSafetyCallback;
+    closeSafetyModal();
+    if (typeof cb === "function") cb();
+  });
+
+  document.getElementById("easyDropPinBtn")?.addEventListener("click", () => {
+    requireDriveBySafetyCheck(startEasyPinDrop);
+  });
+  document.getElementById("easyPinCancelBtn")?.addEventListener("click", closeEasyPinDrop);
+  document.getElementById("easyStreetOnlyCb")?.addEventListener("change", (e) => {
+    state.easyStreetOnly = Boolean(e.target.checked);
+    updateEasyDisplayedAddress();
+  });
+  document.getElementById("easyAddMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "easy" }));
+  document.getElementById("easyChangeMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "easy" }));
+  document.getElementById("easyRemovePhotoBtn")?.addEventListener("click", clearEasyPinPhoto);
+  const triggerEasyMovePin = () => {
+    startMovePinMode({
+      type: "easy",
+      lat: state.easyLatLng?.lat,
+      lng: state.easyLatLng?.lng,
+      streetOnly: state.easyStreetOnly,
+    });
+  };
+  document.getElementById("easyMovePinBtn")?.addEventListener("click", triggerEasyMovePin);
+  document.getElementById("easyMoveAfterPhotoBtn")?.addEventListener("click", triggerEasyMovePin);
+
+  document.getElementById("movePinSatBtn")?.addEventListener("click", toggleSatelliteMode);
+  document.getElementById("confirmMovePinBtn")?.addEventListener("click", confirmMovePinSpot);
+  document.getElementById("cancelMovePinBtn")?.addEventListener("click", cancelMovePinMode);
+
+  // In-Website Turn-by-Turn Navigation Events
+  const startActiveRouteNavigation = () => {
+    const route = computeRoute();
+    if (!route?.ordered?.length) {
+      showToast("Pick at least 1 stop to navigate.");
+      return;
+    }
+    startInAppNavigation(route.ordered, { roundTrip: state.roundTrip });
+  };
+  document.getElementById("floatingNavRouteBtn")?.addEventListener("click", startActiveRouteNavigation);
+  document.getElementById("startInAppNavBtn")?.addEventListener("click", startActiveRouteNavigation);
+  document.getElementById("navVoiceToggleBtn")?.addEventListener("click", () => {
+    state.navVoiceEnabled = !state.navVoiceEnabled;
+    if (!state.navVoiceEnabled) {
+      try {
+        window.speechSynthesis?.cancel();
+      } catch {
+        // Ignore
+      }
+    } else if (state.navSteps[state.navStepIdx]) {
+      speakNavCue(state.navSteps[state.navStepIdx].instruction);
+    }
+    updateNavHud();
+  });
+  document.getElementById("navOpenSpotBtn")?.addEventListener("click", () => {
+    const stop = state.navStops[state.navStopIdx];
+    if (stop) openDetailModal(stop.id);
+  });
+  document.getElementById("navNextStopBtn")?.addEventListener("click", advanceNavStop);
+  document.getElementById("navStopBtn")?.addEventListener("click", stopInAppNavigation);
+
+  document.querySelectorAll("[data-easy-size]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.easyDisplaySize = btn.dataset.easySize || "MEDIUM";
+      document.querySelectorAll("[data-easy-size]").forEach((el) => {
+        el.classList.toggle("active", el.dataset.easySize === state.easyDisplaySize);
+      });
+    });
+  });
+  document.getElementById("easyPinSaveBtn")?.addEventListener("click", saveEasyPinHouse);
+  document.getElementById("easyToFullFormBtn")?.addEventListener("click", () => {
+    const latLng = state.easyLatLng;
+    const addr = state.easyAddress;
+    const nb = state.easyNeighborhood;
+    const carriedSize = state.easyDisplaySize || "MEDIUM";
+    const typedName = document.getElementById("easyPinNameInput")?.value.trim() || state.easySuggestedTitle;
+    const carriedMedia = state.easyMedia || (state.easyPhotoBase64 ? { mediaType: "image", imageBase64: state.easyPhotoBase64, posterBase64: state.easyPhotoBase64 } : null);
+    closeEasyPinDrop();
+    resetForm();
+    setFormRole("DRIVE_BY_CHEER");
+    const sizeEl = document.getElementById("formDisplaySize");
+    if (sizeEl) sizeEl.value = carriedSize;
+    if (latLng) {
+      state.formLatLng = { ...latLng };
+      document.getElementById("formCoordStatus").textContent = `Pinned at ${latLng.lat.toFixed(5)}, ${latLng.lng.toFixed(5)}`;
+    }
+    if (addr) document.getElementById("formAddress").value = addr;
+    if (nb) document.getElementById("formNeighborhood").value = nb;
+    if (typedName) document.getElementById("formTitle").value = typedName;
+    if (carriedMedia) setFormMediaPreview(carriedMedia);
+    switchTab("add");
+  });
 
   document.getElementById("openRouteTabBtn").addEventListener("click", () => switchTab("route"));
 
@@ -2455,10 +5191,6 @@ function wireEvents() {
     state.autoOptimize = e.target.checked;
     renderAll();
   });
-  // Wording Grace asked for; index.html still says "Round-trip back to
-  // start", so relabel here until that file is next uploaded.
-  const roundTripLabel = document.querySelector("#optRoundTrip")?.closest("label")?.querySelector("span");
-  if (roundTripLabel) roundTripLabel.textContent = "Loop back to start (finish where you started)";
   document.getElementById("optRoundTrip").addEventListener("change", (e) => {
     state.roundTrip = e.target.checked;
     renderAll();
@@ -2467,7 +5199,7 @@ function wireEvents() {
     state.startAtCurrentLocation = e.target.checked;
     if (e.target.checked && !state.currentLocation && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition((pos) => {
-        state.currentLocation = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, false);
         renderAll();
       });
     } else {
@@ -2480,6 +5212,7 @@ function wireEvents() {
     renderAll();
   });
   document.getElementById("quickTourBtn").addEventListener("click", () => {
+    state.activeNamedCruiseId = null;
     const anchor = state.currentLocation || DEFAULT_CENTER;
     const picks = allDisplays()
       .slice()
@@ -2491,15 +5224,29 @@ function wireEvents() {
     showToast(`Added ${picks.length} nearest stops!`);
   });
   document.getElementById("clearRouteBtn").addEventListener("click", () => {
+    state.activeNamedCruiseId = null;
     state.selectedStopIds = [];
     renderAll();
   });
-  injectNamedCruiseChips();
 
-  // Form listeners
+  // Full Form listeners
   document.getElementById("roleHostBtn").addEventListener("click", () => setFormRole("NEIGHBORHOOD_HOME"));
-  document.getElementById("roleCheerBtn").addEventListener("click", () => setFormRole("DRIVE_BY_CHEER"));
-  document.getElementById("formCategory").addEventListener("change", updateCarolerFormLockState);
+  document.getElementById("roleCheerBtn").addEventListener("click", () => {
+    requireDriveBySafetyCheck(() => setFormRole("DRIVE_BY_CHEER"));
+  });
+  document.getElementById("formCategory").addEventListener("change", (e) => {
+    if (e.target.value === "DRIVE_BY_CHEER" && !state.editingDisplayId && !hasDriveBySafetyAck()) {
+      e.target.value = "NEIGHBORHOOD_HOME";
+      requireDriveBySafetyCheck(() => setFormRole("DRIVE_BY_CHEER"));
+      return;
+    }
+    if (e.target.value === "DRIVE_BY_CHEER") {
+      setFormRole("DRIVE_BY_CHEER");
+    } else {
+      updateCarolerFormLockState();
+      updateEventScheduleFieldsVisibility({ categoryChanged: true });
+    }
+  });
   document.getElementById("cancelEditBtn").addEventListener("click", resetForm);
   document.getElementById("formHostNote").addEventListener("input", (e) => {
     document.getElementById("noteCharCounter").textContent = `${e.target.value.length}/140`;
@@ -2510,67 +5257,70 @@ function wireEvents() {
     const hit = await geocodeOsm(addr);
     if (!hit) return showToast("Address not found — try adding city/state.");
     state.formLatLng = { lat: hit.lat, lng: hit.lng };
-    document.getElementById("formCoordStatus").textContent = `Located: ${hit.lat.toFixed(4)}, ${hit.lng.toFixed(4)}`;
+    document.getElementById("formCoordStatus").textContent = `Located: ${hit.lat.toFixed(5)}, ${hit.lng.toFixed(5)}`;
+    if (!document.getElementById("formTitle").value.trim()) {
+      document.getElementById("formTitle").value = `Lights on ${addr.split(",")[0]}`.slice(0, 80);
+    }
     updateCarolerFormLockState();
   });
   document.getElementById("useMyGpsFormBtn").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("GPS unavailable.");
     navigator.geolocation.getCurrentPosition(async (pos) => {
       const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      state.currentLocation = pt;
+      handleGpsUpdate(pt.lat, pt.lng, false);
       state.formLatLng = pt;
-      document.getElementById("formCoordStatus").textContent = `GPS pinned: ${pt.lat.toFixed(4)}, ${pt.lng.toFixed(4)}`;
+      document.getElementById("formCoordStatus").textContent = `GPS pinned: ${pt.lat.toFixed(5)}, ${pt.lng.toFixed(5)}`;
       updateCarolerFormLockState();
+      const isCheer = document.getElementById("formCategory")?.value === "DRIVE_BY_CHEER";
       const rev = await reverseGeocodeOsm(pt.lat, pt.lng);
       if (rev) {
-        if (!document.getElementById("formAddress").value.trim()) document.getElementById("formAddress").value = rev.formatted;
+        if (!document.getElementById("formAddress").value.trim()) {
+          document.getElementById("formAddress").value = isCheer ? rev.streetOnly : rev.formatted;
+        }
         if (!document.getElementById("formNeighborhood").value.trim()) document.getElementById("formNeighborhood").value = rev.neighborhood;
+        if (!document.getElementById("formTitle").value.trim() && rev.road) {
+          document.getElementById("formTitle").value = `Lights on ${rev.road}`.slice(0, 80);
+        }
       }
     });
   });
-  document.getElementById("verifyCarolerGpsFormBtn")?.addEventListener("click", () => {
-    if (!navigator.geolocation) return showToast("GPS unavailable.");
-    if (!state.formLatLng) return showToast("Pin or locate the street address first.");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const pt = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-        state.currentLocation = pt;
-        updateCarolerFormLockState();
-        const dist = distanceMeters(pt.lat, pt.lng, state.formLatLng.lat, state.formLatLng.lng);
-        if (dist <= EXACT_LOCATION_RADIUS_METERS) {
-          showToast("Verified at exact location — Accepting Carolers unlocked!");
-        } else {
-          showToast(`You are ~${Math.round(dist)}m away; must be within 75m of the pinned spot.`);
-        }
-      },
-      () => showToast("Allow browser location permission to verify exact location."),
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
-  });
 
-  document.getElementById("formPhotoInput")?.addEventListener("change", async (ev) => {
-    const file = ev.target.files?.[0];
-    if (!file) return;
-    try {
-      const b64 = await compressImageFileToBase64(file);
-      state.pendingFormPhotoBase64 = b64;
-      const preview = document.getElementById("formPhotoPreview");
-      if (preview) preview.src = photoDataUrlFromBase64(b64);
-      document.getElementById("formPhotoPreviewWrap")?.classList.remove("hidden");
-    } catch (err) {
-      clearFormPhoto();
-      showToast(err?.message || "Could not process selected photo.");
-    }
-  });
+  const triggerFormMovePin = () => {
+    const startLat = state.formLatLng?.lat ?? state.currentLocation?.lat ?? DEFAULT_CENTER.lat;
+    const startLng = state.formLatLng?.lng ?? state.currentLocation?.lng ?? DEFAULT_CENTER.lng;
+    startMovePinMode({
+      type: "form",
+      lat: startLat,
+      lng: startLng,
+      streetOnly: document.getElementById("formCategory")?.value === "DRIVE_BY_CHEER",
+    });
+  };
+  document.getElementById("formPickOnMapBtn")?.addEventListener("click", triggerFormMovePin);
+  document.getElementById("formMovePinAfterPhotoBtn")?.addEventListener("click", triggerFormMovePin);
+
+  document.getElementById("formAddMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "form" }));
+  document.getElementById("formChangeMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "form" }));
   document.getElementById("formRemovePhotoBtn")?.addEventListener("click", clearFormPhoto);
 
   document.getElementById("displayForm").addEventListener("submit", async (e) => {
     e.preventDefault();
-    const address = document.getElementById("formAddress").value.trim();
+    const cat = document.getElementById("formCategory").value;
+    const isCheer = cat === "DRIVE_BY_CHEER";
+    let address = document.getElementById("formAddress").value.trim();
     if (!state.formLatLng) {
+      if (!address) {
+        return showToast("Tap 📍 My dot or 🗺 Move Pin (or enter an address) to place the pin.");
+      }
       const hit = await geocodeOsm(address);
-      if (!hit) return showToast("Please click Locate or My dot so we can place the pin.");
+      if (!hit) return showToast("Please click Locate, My dot, or Move Pin so we can place the pin.");
       state.formLatLng = { lat: hit.lat, lng: hit.lng };
+    }
+    let revLookup = null;
+    if (!address && state.formLatLng) {
+      revLookup = await reverseGeocodeOsm(state.formLatLng.lat, state.formLatLng.lng);
+      address = isCheer
+        ? revLookup?.streetOnly || "Public Street Spot"
+        : revLookup?.formatted || `${state.formLatLng.lat.toFixed(5)}, ${state.formLatLng.lng.toFixed(5)}`;
     }
     const allowCarolers = canIncludeCarolersInForm();
     const approaches = Array.from(document.querySelectorAll(".approach-cb:checked"))
@@ -2582,17 +5332,42 @@ function wireEvents() {
     const explicitCarolers = allowCarolers
       ? approaches.includes("ACCEPTING_CAROLERS") || tags.includes("CAROLERS_WELCOME")
       : false;
+    const rawTitle =
+      document.getElementById("formTitle").value.trim() ||
+      (revLookup?.road ? `Lights on ${revLookup.road}` : `Lights on ${address.split(",")[0] || "Nearby Street"}`);
+    const safeTitle = (rawTitle.length >= 3 ? rawTitle : "Holiday Light Display").slice(0, 80);
+    const safeAddr = (address.length >= 3 ? address : `${state.formLatLng.lat.toFixed(5)}, ${state.formLatLng.lng.toFixed(5)}`).slice(0, 160);
+    const rawNb = document.getElementById("formNeighborhood").value.trim() || revLookup?.neighborhood || "Neighborhood";
+    const safeNb = (rawNb.length >= 2 ? rawNb : "Neighborhood").slice(0, 60);
+    const isEvent = isEventCategoryValue(cat);
+    const displaySize = document.getElementById("formDisplaySize")?.value || "MEDIUM";
+    const hours = document.getElementById("formHours").value.trim() || "5:30 PM – 10:00 PM";
+    const isFree = isEvent ? Boolean(document.getElementById("formIsFree")?.checked) : true;
+    const startDate = isEvent ? (document.getElementById("formStartDate")?.value || "").trim() : "";
+    const endDate = isEvent ? (document.getElementById("formEndDate")?.value || "").trim() : "";
+    const rawEventUrl = isEvent ? (document.getElementById("formEventUrl")?.value || "").trim() : "";
+    const existing = state.editingDisplayId ? allDisplays().find((x) => x.id === state.editingDisplayId) : null;
+    const litNowMs = !state.editingDisplayId ? Date.now() : Number(existing?.lastLitAtMs) || 0;
+
     const model = {
       id: state.editingDisplayId,
       ownerId: viewerUid(),
       visibility: "PUBLIC",
-      listingCategory: document.getElementById("formCategory").value,
-      title: document.getElementById("formTitle").value.trim().slice(0, 80),
-      addressLabel: address.slice(0, 160),
-      neighborhood: document.getElementById("formNeighborhood").value.trim().slice(0, 60) || "Neighborhood",
+      listingCategory: cat,
+      listingType: isEvent ? "event" : "residential",
+      displaySize,
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(startDate) ? startDate : null,
+      endDate: /^\d{4}-\d{2}-\d{2}$/.test(endDate) ? endDate : null,
+      eventUrl: /^https:\/\/.+/i.test(rawEventUrl) ? rawEventUrl.slice(0, 200) : null,
+      title: safeTitle,
+      addressLabel: safeAddr,
+      neighborhood: safeNb,
       latitude: state.formLatLng.lat,
       longitude: state.formLatLng.lng,
-      viewingHours: document.getElementById("formHours").value.trim() || "5:30 PM – 10:00 PM",
+      viewingHours: hours,
+      hoursText: hours,
+      startHour24: 17,
+      endHour24: 22,
       styleTag: document.getElementById("formStyle").value,
       radioFrequency: document.getElementById("formRadio").value.trim() || null,
       description: document.getElementById("formDescription").value.trim() || "Community holiday light display.",
@@ -2602,24 +5377,34 @@ function wireEvents() {
       openChristmasDay: document.getElementById("formOpenDay").checked,
       communityTags: tags,
       showLocationPublicly: document.getElementById("formShowPublicly").checked,
-      featuredRequested: document.getElementById("formFeaturedSlot").checked,
       carolersOverride: explicitCarolers,
-      admissionType: "FREE",
+      admissionType: isFree ? "FREE" : "PAID",
+      isFree,
       activeTonight: true,
       kidFriendly: true,
       walkThrough: approaches.includes("PARK_AND_WALK"),
       photoPreset: document.getElementById("formStyle").value === "MUSIC_SYNC" ? "MUSIC" : "CLASSIC",
-      cheerCount: state.editingDisplayId ? (allDisplays().find((x) => x.id === state.editingDisplayId)?.cheerCount ?? 0) : 0,
+      cheerCount: existing ? (existing.cheerCount ?? 0) : 0,
+      worthTheDriveCount: existing ? (existing.worthTheDriveCount ?? 0) : 0,
+      lastLitAtMs: litNowMs,
     };
-    const pendingPhoto = state.pendingFormPhotoBase64;
+    const pendingMedia = state.pendingFormMedia || state.pendingFormPhotoBase64;
     const savedId = await saveDisplayModel(model);
-    if (pendingPhoto && savedId) {
-      await uploadPhotoForDisplay(savedId, pendingPhoto, model.title);
+    if (!state.editingDisplayId && savedId) {
+      state.checkInsMap[savedId] = { ...(state.checkInsMap[savedId] || {}), lastLitAtMs: litNowMs };
+      writeJson(STORAGE_KEYS.checkIns, state.checkInsMap);
+    }
+    if (pendingMedia && savedId) {
+      await uploadPhotoForDisplay(savedId, pendingMedia, model.title);
+    }
+    if (state.cruiseTrailActive && savedId && !state.driveStopIds.includes(savedId)) {
+      state.driveStopIds = [...state.driveStopIds, savedId];
+      persistActiveDrive();
     }
     resetForm();
     renderAll();
     switchTab("explore");
-    map?.setView([model.latitude, model.longitude], 15);
+    map?.setView([model.latitude, model.longitude], 16, { animate: true });
     openDetailModal(savedId);
   });
 
@@ -2639,100 +5424,39 @@ function wireEvents() {
     await removePhotoFromDisplay(active.display.id, active.photo.id);
   });
 
-  document.getElementById("closeCruisePinModalBtn").addEventListener("click", closeCruisePinModal);
-  document.getElementById("cruisePinNoteInput").addEventListener("input", (e) => {
-    document.getElementById("cruisePinNoteCount").textContent = `${e.target.value.length}/140`;
+  // Unified Camera / Files / Video Media Chooser + Live In-App Camera
+  document.getElementById("closeMediaPickerBtn")?.addEventListener("click", closeMediaPicker);
+  document.getElementById("mediaPickerModal")?.addEventListener("click", (e) => {
+    if (e.target.id === "mediaPickerModal") closeMediaPicker();
   });
-  document.getElementById("cruisePinSaveNoteBtn").addEventListener("click", () => {
-    const id = state.activeCruisePinId;
-    const title = document.getElementById("cruisePinTitleInput").value.trim().slice(0, 80);
-    const note = document.getElementById("cruisePinNoteInput").value.trim().slice(0, 140);
-    state.cruisePins = state.cruisePins.map((p) => (p.id === id ? { ...p, title: title || p.title, note } : p));
-    writeJson(STORAGE_KEYS.cruisePins, state.cruisePins);
-    closeCruisePinModal();
-    renderAll();
-    showToast("Cruise pin note saved.");
-  });
-  document.getElementById("cruisePinDeleteBtn").addEventListener("click", () => {
-    state.cruisePins = state.cruisePins.filter((p) => p.id !== state.activeCruisePinId);
-    writeJson(STORAGE_KEYS.cruisePins, state.cruisePins);
-    closeCruisePinModal();
-    renderAll();
-    showToast("Cruise pin removed.");
-  });
-  document.getElementById("publishCruisePinBtn").addEventListener("click", async () => {
-    const pin = state.cruisePins.find((p) => p.id === state.activeCruisePinId);
-    if (!pin) return;
-    if (!document.getElementById("cruisePinPublicCheck").checked) {
-      return showToast('Please check "I agree to show this location publicly" first.');
-    }
-    const title = document.getElementById("cruisePinTitleInput").value.trim().slice(0, 80);
-    if (title.length < 3) return showToast("Enter a spot name of at least 3 characters.");
-    const note = document.getElementById("cruisePinNoteInput").value.trim().slice(0, 140);
+  const onPickedInputMedia = async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = "";
+    if (!file) return;
+    await deliverPickedMediaFile(file);
+  };
+  document.getElementById("mediaPickerPhotoInput")?.addEventListener("change", onPickedInputMedia);
+  document.getElementById("mediaPickerVideoInput")?.addEventListener("change", onPickedInputMedia);
+  document.getElementById("mediaPickerFilesInput")?.addEventListener("change", onPickedInputMedia);
+  document.getElementById("mediaLiveCamToggleBtn")?.addEventListener("click", startLiveCameraInPicker);
+  document.getElementById("liveCloseCamBtn")?.addEventListener("click", stopLiveCameraInPicker);
+  document.getElementById("liveSnapPhotoBtn")?.addEventListener("click", snapLiveCameraPhoto);
+  document.getElementById("liveRecordVideoBtn")?.addEventListener("click", toggleLiveCameraRecording);
 
-    const newId = await saveDisplayModel({
-      ownerId: viewerUid(),
-      visibility: "PUBLIC",
-      listingCategory: "DRIVE_BY_CHEER",
-      title,
-      addressLabel: pin.addressLabel,
-      neighborhood: pin.neighborhood || "Along Cruise",
-      latitude: pin.latitude,
-      longitude: pin.longitude,
-      description: note || "Community Drive-By Cheer spotted from the street! Enjoy from your car and respect private property.",
-      hostNote: note || null,
-      showLocationPublicly: true,
-      approachOptions: ["VIEW_FROM_CAR"],
-      communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
-      admissionType: "FREE",
-      viewingHours: "5:30 PM – 10:00 PM",
-      styleTag: "CLASSIC_WARM",
-      photoPreset: "CLASSIC",
-      activeTonight: true,
-      kidFriendly: true,
-      walkThrough: false,
-      cheerCount: 1,
-    });
-    state.cruisePins = state.cruisePins.map((p) => (p.id === pin.id ? { ...p, title, note, publishedDisplayId: newId } : p));
-    writeJson(STORAGE_KEYS.cruisePins, state.cruisePins);
-    closeCruisePinModal();
-    renderAll();
-    openDetailModal(newId);
-  });
-  document.getElementById("cruisePinFullEditorBtn").addEventListener("click", () => {
-    const pin = state.cruisePins.find((p) => p.id === state.activeCruisePinId);
-    if (!pin) return;
-    const title = document.getElementById("cruisePinTitleInput").value.trim().slice(0, 80) || pin.title;
-    const note = document.getElementById("cruisePinNoteInput").value.trim().slice(0, 140);
-    closeCruisePinModal();
-    resetForm();
-    setFormRole("DRIVE_BY_CHEER");
-    state.formLatLng = { lat: pin.latitude, lng: pin.longitude };
-    document.getElementById("formTitle").value = title;
-    document.getElementById("formAddress").value = pin.addressLabel || "";
-    document.getElementById("formNeighborhood").value = pin.neighborhood || "";
-    document.getElementById("formHostNote").value = note;
-    document.getElementById("noteCharCounter").textContent = `${note.length}/140`;
-    document.getElementById("formShowPublicly").checked = true;
-    document.getElementById("formCoordStatus").textContent = `Pinned from cruise: ${pin.latitude.toFixed(4)}, ${pin.longitude.toFixed(4)}`;
-    switchTab("add");
-  });
-
-  document.getElementById("supportOnePayBtn")?.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard?.writeText("@grace-jackson-9");
-      showToast("OnePay handle copied: @grace-jackson-9 — open OnePay to send a tip. Thank you!");
-    } catch {
-      showToast("Tip with OnePay: @grace-jackson-9. Thank you!");
-    }
-  });
+  // PayPal & OnePay Tip Jar buttons side-by-side
+  document.getElementById("paypalTipBtn")?.addEventListener("click", () => handleTipJarClick("paypal"));
+  document.getElementById("onepayTipBtn")?.addEventListener("click", () => handleTipJarClick("onepay"));
+  document.getElementById("helpPaypalBtn")?.addEventListener("click", () => handleTipJarClick("paypal"));
+  document.getElementById("helpOnepayBtn")?.addEventListener("click", () => handleTipJarClick("onepay"));
 
   const handleExternalLocalSync = () => {
     state.userLocalDisplays = readJson(STORAGE_KEYS.userDisplays, []);
     state.cheeredMap = readJson(STORAGE_KEYS.cheers, {});
     state.carolersOverrides = readJson(STORAGE_KEYS.carolersOverrides, {});
-    state.cruisePins = readJson(STORAGE_KEYS.cruisePins, []);
     state.localPhotosByDisplay = readJson(STORAGE_KEYS.photos, {});
+    state.checkInsMap = readJson(STORAGE_KEYS.checkIns, {});
+    state.worthVotesMap = readJson(STORAGE_KEYS.worthVotes, {});
+    state.worthLocalDeltas = readJson(STORAGE_KEYS.worthLocalDeltas, {});
     renderAll();
   };
   if (liveChannel) {
@@ -2743,8 +5467,10 @@ function wireEvents() {
       ev.key === STORAGE_KEYS.userDisplays ||
       ev.key === STORAGE_KEYS.cheers ||
       ev.key === STORAGE_KEYS.carolersOverrides ||
-      ev.key === STORAGE_KEYS.cruisePins ||
-      ev.key === STORAGE_KEYS.photos
+      ev.key === STORAGE_KEYS.photos ||
+      ev.key === STORAGE_KEYS.checkIns ||
+      ev.key === STORAGE_KEYS.worthVotes ||
+      ev.key === STORAGE_KEYS.worthLocalDeltas
     ) {
       handleExternalLocalSync();
     }
@@ -2757,6 +5483,7 @@ function wireEvents() {
 
 initMap();
 wireEvents();
+updateMyDotButton();
 renderAll();
 const deepLinkId = new URLSearchParams(window.location.search).get("display")?.trim();
 if (deepLinkId) {

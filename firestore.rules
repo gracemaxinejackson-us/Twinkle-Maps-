@@ -51,6 +51,16 @@ service cloud.firestore {
              (!('hostNote' in data) || (data.hostNote is string && data.hostNote.size() <= 140)) &&
              (!('featuredRequested' in data) || data.featuredRequested is bool) &&
              (!('carolersOverride' in data) || data.carolersOverride is bool) &&
+             (!('listingType' in data) || data.listingType in ['residential', 'event']) &&
+             (!('displaySize' in data) || data.displaySize in ['SMALL', 'MEDIUM', 'GRISWOLD']) &&
+             (!('worthTheDriveCount' in data) || (data.worthTheDriveCount is int && data.worthTheDriveCount >= 0 && data.worthTheDriveCount <= 1000000)) &&
+             (!('lastLitAt' in data) || (data.lastLitAt is timestamp && data.lastLitAt <= request.time)) &&
+             (!('lastUnlitAt' in data) || (data.lastUnlitAt is timestamp && data.lastUnlitAt <= request.time)) &&
+             (!('startDate' in data) || (data.startDate is string && data.startDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             (!('endDate' in data) || (data.endDate is string && data.endDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))) &&
+             (!('hoursText' in data) || (data.hoursText is string && data.hoursText.size() >= 1 && data.hoursText.size() <= 60)) &&
+             (!('isFree' in data) || data.isFree is bool) &&
+             (!('eventUrl' in data) || (data.eventUrl is string && data.eventUrl.size() <= 200 && data.eventUrl.matches('^https://.*'))) &&
              data.viewingHours is string && data.viewingHours.size() >= 3 && data.viewingHours.size() <= 50 &&
              data.startHour24 is int && data.startHour24 >= 0 && data.startHour24 <= 23 &&
              data.endHour24 is int && data.endHour24 >= 1 && data.endHour24 <= 24 &&
@@ -125,6 +135,7 @@ service cloud.firestore {
                        isValidId(displayId) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().cheerCount == 0 &&
+                       (!('worthTheDriveCount' in incoming()) || incoming().worthTheDriveCount == 0) &&
                        incoming().keys().hasAll([
                          'ownerId', 'visibility', 'title', 'addressLabel', 'neighborhood',
                          'latitude', 'longitude', 'description', 'styleTag', 'viewingHours',
@@ -138,6 +149,8 @@ service cloud.firestore {
                          'whatToExpect', 'parkingTip',
                          'showLocationPublicly', 'approachOptions', 'openChristmasEve',
                          'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested', 'carolersOverride',
+                         'listingType', 'displaySize', 'worthTheDriveCount', 'lastLitAt', 'lastUnlitAt',
+                         'startDate', 'endDate', 'hoursText', 'isFree', 'eventUrl',
                          'viewingHours', 'startHour24', 'endHour24', 'kidFriendly', 'walkThrough',
                          'activeTonight', 'photoPreset', 'cheerCount', 'createdAt', 'updatedAt'
                        ]) &&
@@ -152,6 +165,8 @@ service cloud.firestore {
                          (
                            existing().ownerId == request.auth.uid &&
                            incoming().cheerCount == existing().cheerCount &&
+                           ((!('worthTheDriveCount' in incoming()) && !('worthTheDriveCount' in existing())) ||
+                            ('worthTheDriveCount' in incoming() && 'worthTheDriveCount' in existing() && incoming().worthTheDriveCount == existing().worthTheDriveCount)) &&
                            incoming().diff(existing()).affectedKeys().hasOnly([
                              'visibility', 'title', 'addressLabel', 'neighborhood',
                              'latitude', 'longitude', 'description', 'styleTag', 'listingCategory',
@@ -159,7 +174,9 @@ service cloud.firestore {
                              'whatToExpect', 'parkingTip',
                              'showLocationPublicly', 'approachOptions', 'openChristmasEve',
                              'openChristmasDay', 'communityTags', 'hostNote', 'featuredRequested',
-                             'carolersOverride', 'viewingHours', 'startHour24', 'endHour24',
+                             'carolersOverride', 'listingType', 'displaySize', 'lastLitAt', 'lastUnlitAt',
+                             'startDate', 'endDate', 'hoursText', 'isFree', 'eventUrl',
+                             'viewingHours', 'startHour24', 'endHour24',
                              'kidFriendly', 'walkThrough', 'activeTonight', 'photoPreset', 'updatedAt'
                            ])
                          ) ||
@@ -174,6 +191,24 @@ service cloud.firestore {
                            existing().visibility == 'PUBLIC' &&
                            incoming().carolersOverride is bool &&
                            incoming().diff(existing()).affectedKeys().hasOnly(['carolersOverride', 'updatedAt'])
+                         ) ||
+                         // Action 4: Community live status check-in ("Lit Tonight" / "Lights Off")
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           (
+                             (incoming().lastLitAt is timestamp && incoming().lastLitAt <= request.time && incoming().diff(existing()).affectedKeys().hasOnly(['lastLitAt', 'updatedAt'])) ||
+                             (incoming().lastUnlitAt is timestamp && incoming().lastUnlitAt <= request.time && incoming().diff(existing()).affectedKeys().hasOnly(['lastUnlitAt', 'updatedAt']))
+                           )
+                         ) ||
+                         // Action 5: Community "Worth the Drive" toggle (+1 or -1)
+                         (
+                           existing().visibility == 'PUBLIC' &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['worthTheDriveCount', 'updatedAt']) &&
+                           (
+                             (!('worthTheDriveCount' in existing()) && incoming().worthTheDriveCount == 1) ||
+                             ('worthTheDriveCount' in existing() && incoming().worthTheDriveCount == existing().worthTheDriveCount + 1) ||
+                             ('worthTheDriveCount' in existing() && existing().worthTheDriveCount > 0 && incoming().worthTheDriveCount == existing().worthTheDriveCount - 1)
+                           )
                          )
                        );
 
