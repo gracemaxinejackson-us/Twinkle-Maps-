@@ -1,4 +1,4 @@
-const CACHE_NAME = "twinklemap-shell-v27";
+const CACHE_NAME = "twinklemap-shell-v30";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

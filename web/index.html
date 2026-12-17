@@ -132,6 +132,19 @@
       </nav>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          class="icon-pill icon-menu-btn"
+          id="mapSearchToggleBtn"
+          title="Search displays or street address"
+          aria-label="Search displays or street address"
+          aria-expanded="false"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="20" y1="20" x2="16.2" y2="16.2" />
+          </svg>
+        </button>
         <div class="menu-anchor">
           <button
             type="button"
@@ -282,6 +295,28 @@
 
           <div class="map-panel" id="mapPanel">
             <div id="map" class="leaflet-map" aria-label="Interactive holiday lights map"></div>
+
+            <!-- Quick Map Search Overlay (Magnifying Glass Drawer) -->
+            <div id="mapSearchOverlay" class="map-search-overlay hidden" role="search" aria-label="Search TwinkleMap displays and addresses">
+              <div class="map-search-bar">
+                <span class="map-search-icon" aria-hidden="true">
+                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7" />
+                    <line x1="20" y1="20" x2="16.2" y2="16.2" />
+                  </svg>
+                </span>
+                <input
+                  type="search"
+                  id="mapSearchInput"
+                  placeholder="Search address, street, or display..."
+                  aria-label="Search address, street, or display"
+                  autocomplete="off"
+                />
+                <button type="button" class="btn-sm btn-secondary hidden" id="mapSearchClearBtn" aria-label="Clear search">Clear</button>
+                <button type="button" class="btn-sm btn-close-red" id="mapSearchCloseBtn" aria-label="Close search">Done</button>
+              </div>
+              <div id="mapSearchResults" class="map-search-results"></div>
+            </div>
 
             <!-- Subtle corner starlight shimmer over map edges (non-blocking) -->
             <div class="map-sparkles-overlay" aria-hidden="true">
@@ -852,11 +887,12 @@
             <span class="badge badge-gold">Admin Curated Sync</span>
             <strong style="display:block;margin-top:6px;">Curated Pins &rarr; Firebase (showcase_displays)</strong>
             <p class="muted" id="adminShowcaseStatusText">One-time import of bundled starter pins into Firestore. Safe to re-run (same doc IDs overwrite without duplicating).</p>
-            <button type="button" class="btn-gold" id="adminSeedShowcaseBtn">Import Starter Pins to Firebase</button>
+            <button type="button" class="btn-gold" id="adminSeedShowcaseBtn">Seed showcase_displays from bundled displays</button>
             <details style="margin-top:10px;">
-              <summary style="cursor:pointer;font-weight:600;">Paste JSON Batch to Upsert</summary>
-              <label for="adminImportJsonInput" class="muted" style="display:block;margin:8px 0 4px;">Paste a JSON array of curated pins (de-duped by <code>id</code>, overwrites existing docs):</label>
-              <textarea id="adminImportJsonInput" rows="4" placeholder='[{"id":"showcase_...","title":"..."}]' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;margin-bottom:8px;"></textarea>
+              <summary style="cursor:pointer;font-weight:600;">Import Curated JSON Batch</summary>
+              <label for="adminImportJsonInput" class="muted" style="display:block;margin:8px 0 4px;">Paste a JSON array in <code>STARTER_DISPLAYS</code> shape (requires <code>id</code>, <code>title</code>, <code>addressLabel</code>, numeric <code>latitude</code> &amp; <code>longitude</code>; invalid batches are rejected whole):</label>
+              <textarea id="adminImportJsonInput" rows="4" placeholder='[{"id":"showcase_...","title":"...","addressLabel":"...","latitude":30.16,"longitude":-81.63}]' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;margin-bottom:8px;"></textarea>
+              <div id="adminImportErrorBox" class="admin-import-error hidden" role="alert"></div>
               <button type="button" class="btn-secondary" id="adminImportJsonBtn">Upsert JSON Batch to Firebase</button>
             </details>
           </div>
@@ -962,7 +998,10 @@
         <p id="lightboxCaption" class="hidden"></p>
         <div class="card-header">
           <span id="lightboxMeta" class="muted"></span>
-          <button class="btn-sm btn-danger-outline hidden" id="lightboxDeleteBtn">Remove Media</button>
+          <div class="btn-group">
+            <button type="button" class="btn-sm btn-secondary" id="lightboxReportBtn">Report</button>
+            <button type="button" class="btn-sm btn-danger-outline hidden" id="lightboxDeleteBtn">Remove Media</button>
+          </div>
         </div>
       </div>
     </div>

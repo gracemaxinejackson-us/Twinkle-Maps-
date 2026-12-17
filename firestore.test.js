@@ -333,11 +333,20 @@ test("Address photos: community uploads on public/showcase addresses, private de
     })
   );
 
-  // Homeowner Alice can moderate/delete Bob's photo on her display, and Bob can delete his own showcase photo
-  await assertSucceeds(aliceDb.collection("displays").doc("pub_1").collection("photos").doc("photo_1").delete());
-  await assertSucceeds(
-    bobDb.collection("displays").doc("showcase_candy_cane_court").collection("photos").doc("photo_sc1").delete()
+  // Unrelated signed-in user (Alice) CANNOT delete Bob's photo on showcase display,
+  // while verified TwinkleMap admin/owner CAN delete ANY user's photo on ANY display
+  await assertFails(
+    aliceDb.collection("displays").doc("showcase_candy_cane_court").collection("photos").doc("photo_sc1").delete()
   );
+  const adminModDb = testEnv
+    .authenticatedContext("admin_uid", { email: "gracemaxinejackson@gmail.com", email_verified: true })
+    .firestore();
+  await assertSucceeds(
+    adminModDb.collection("displays").doc("showcase_candy_cane_court").collection("photos").doc("photo_sc1").delete()
+  );
+
+  // Homeowner Alice can moderate/delete Bob's photo on her display
+  await assertSucceeds(aliceDb.collection("displays").doc("pub_1").collection("photos").doc("photo_1").delete());
 });
 
 test("Paid attractions & Santa activities: category, ticket price, and HTTPS URL validation", async () => {
@@ -597,6 +606,61 @@ test("Showcase displays: batch-importing all STARTER_DISPLAYS succeeds and re-im
   const snapAfterSecond = await adminDb.collection("showcase_displays").get();
   if (snapAfterSecond.size !== STARTER_DISPLAYS.length) {
     throw new Error(`Expected ${STARTER_DISPLAYS.length} docs after re-import, got ${snapAfterSecond.size}`);
+  }
+
+  // Test pin lifecycle: admin imports showcase_test_admin_import with updatedAt + updatedBy,
+  // unauthenticated ("private/incognito") window reads it, admin deletes it, confirm gone.
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertSucceeds(
+    adminDb.collection("showcase_displays").doc("showcase_test_admin_import").set({
+      id: "showcase_test_admin_import",
+      ownerId: "community_showcase",
+      visibility: "PUBLIC",
+      title: "Admin Import Verification Pin",
+      addressLabel: "100 Twinkle Way, Jacksonville, FL",
+      neighborhood: "Mandarin",
+      latitude: 30.16,
+      longitude: -81.63,
+      description: "Temporary verification pin for live showcase_displays.",
+      styleTag: "CLASSIC_WARM",
+      listingCategory: "BIG_DISPLAY",
+      admissionType: "FREE",
+      viewingHours: "5:30 PM – 10:00 PM",
+      startHour24: 17,
+      endHour24: 22,
+      kidFriendly: true,
+      walkThrough: false,
+      activeTonight: true,
+      photoPreset: "CLASSIC",
+      cheerCount: 0,
+      showLocationPublicly: true,
+      approachOptions: ["VIEW_FROM_CAR"],
+      openChristmasEve: false,
+      openChristmasDay: false,
+      communityTags: [],
+      showcaseSeed: true,
+      createdAt: later,
+      updatedAt: later,
+      updatedBy: "admin_uid",
+    })
+  );
+
+  const incognitoSnap = await assertSucceeds(
+    unauthDb.collection("showcase_displays").doc("showcase_test_admin_import").get()
+  );
+  if (!incognitoSnap.exists || incognitoSnap.data().updatedBy !== "admin_uid") {
+    throw new Error("Expected showcase_test_admin_import to be readable in unauthenticated window with updatedBy.");
+  }
+
+  await assertSucceeds(
+    adminDb.collection("showcase_displays").doc("showcase_test_admin_import").delete()
+  );
+
+  const afterDeleteSnap = await assertSucceeds(
+    unauthDb.collection("showcase_displays").doc("showcase_test_admin_import").get()
+  );
+  if (afterDeleteSnap.exists) {
+    throw new Error("Expected showcase_test_admin_import to be deleted.");
   }
 });
 

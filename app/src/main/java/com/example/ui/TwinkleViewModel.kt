@@ -467,18 +467,24 @@ class TwinkleViewModel(
 
         val currentHour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val trimmed = query.trim().lowercase()
+        val normalizedQuery = normalizeSearchQueryText(trimmed)
         displays.filter { item ->
           if (item.id in blocked) return@filter false
           val publicLoc = item.isLocationPublicFor(currentUserId)
+          val rawHaystack =
+            buildString {
+              append(item.title).append(' ')
+              append(item.neighborhood).append(' ')
+              if (publicLoc) append(item.addressLabel).append(' ')
+              append(item.displayStyle.label).append(' ')
+              append(item.resolvedCategory.label).append(' ')
+              append(item.ticketPriceLabel.orEmpty()).append(' ')
+              item.effectiveCommunityTags().forEach { append(it.label).append(' ') }
+            }.lowercase()
           val matchesQuery =
             trimmed.isEmpty() ||
-              item.title.lowercase().contains(trimmed) ||
-              item.neighborhood.lowercase().contains(trimmed) ||
-              (publicLoc && item.addressLabel.lowercase().contains(trimmed)) ||
-              item.displayStyle.label.lowercase().contains(trimmed) ||
-              item.resolvedCategory.label.lowercase().contains(trimmed) ||
-              item.ticketPriceLabel.orEmpty().lowercase().contains(trimmed) ||
-              item.effectiveCommunityTags().any { it.label.lowercase().contains(trimmed) }
+              rawHaystack.contains(trimmed) ||
+              (normalizedQuery.isNotEmpty() && normalizeSearchQueryText(rawHaystack).contains(normalizedQuery))
           val matchesFilter =
             when (filter) {
               DisplayFilter.ALL -> true
@@ -1543,6 +1549,17 @@ class TwinkleViewModel(
     return "$h12:00 $amPm"
   }
 
+  private fun normalizeSearchQueryText(raw: String): String {
+    if (raw.isBlank()) return ""
+    return raw
+      .lowercase()
+      .replace(NON_ALNUM_REGEX, " ")
+      .trim()
+      .split(WHITESPACE_REGEX)
+      .filter { it.isNotEmpty() }
+      .joinToString(" ") { token -> SEARCH_SUFFIX_MAP[token] ?: token }
+  }
+
   private data class RouteInputSnapshot(
     val stops: List<LightDisplay>,
     val origin: RouteOrigin,
@@ -1555,5 +1572,28 @@ class TwinkleViewModel(
   private companion object {
     const val TAG = "TwinkleVM"
     const val STOP_TIMEOUT_MILLIS = 5000L
+    val NON_ALNUM_REGEX = Regex("[^a-z0-9\\s]")
+    val WHITESPACE_REGEX = Regex("\\s+")
+    val SEARCH_SUFFIX_MAP =
+      mapOf(
+        "road" to "rd",
+        "street" to "st",
+        "avenue" to "ave",
+        "drive" to "dr",
+        "lane" to "ln",
+        "boulevard" to "blvd",
+        "court" to "ct",
+        "circle" to "cir",
+        "place" to "pl",
+        "parkway" to "pkwy",
+        "highway" to "hwy",
+        "terrace" to "ter",
+        "trail" to "trl",
+        "way" to "wy",
+        "north" to "n",
+        "south" to "s",
+        "east" to "e",
+        "west" to "w",
+      )
   }
 }

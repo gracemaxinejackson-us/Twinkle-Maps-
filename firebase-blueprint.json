@@ -502,6 +502,14 @@
         "carolersOverride": {
           "type": "boolean"
         },
+        "hostClaimed": {
+          "type": "boolean",
+          "description": "True only if a host explicitly claimed the showcase listing."
+        },
+        "hostOptIn": {
+          "type": "boolean",
+          "description": "True only if a claiming host explicitly opted into community tags."
+        },
         "showcaseSeed": {
           "type": "boolean"
         },
@@ -514,6 +522,10 @@
           "type": "string",
           "format": "date-time",
           "description": "Server timestamp of last update."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin user who seeded or imported this showcase document."
         }
       },
       "required": [

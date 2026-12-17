@@ -629,6 +629,7 @@ fun DisplayDetailSheetContent(
   photos: List<DisplayPhoto>,
   currentUserId: String,
   isGuest: Boolean = false,
+  canAdminModerate: Boolean = false,
   currentLocation: MapPoint? = null,
   isVerifyingLocation: Boolean = false,
   isUploadingPhoto: Boolean,
@@ -740,7 +741,9 @@ fun DisplayDetailSheetContent(
   if (viewingPhoto != null) {
     val bytes = remember(viewingPhoto.id, viewingPhoto.imageBase64) { viewingPhoto.decodedBytes }
     val canDelete =
-      viewingPhoto.uploaderId == currentUserId || display.ownerId == currentUserId
+      canAdminModerate ||
+        viewingPhoto.uploaderId == currentUserId ||
+        display.ownerId == currentUserId
     Dialog(onDismissRequest = { previewPhoto = null }) {
       Card(
         shape = RoundedCornerShape(22.dp),
@@ -786,22 +789,35 @@ fun DisplayDetailSheetContent(
               text = "Shared by ${viewingPhoto.uploaderName}",
               style = MaterialTheme.typography.labelSmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.weight(1f),
             )
-            if (canDelete) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
               TextButton(
                 onClick = {
-                  onDeletePhoto(viewingPhoto.id)
                   previewPhoto = null
-                }
+                  showReportDialog = true
+                },
+                modifier = Modifier.testTag("photo_preview_report_btn"),
               ) {
-                Icon(
-                  Icons.Default.Delete,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.tertiary,
-                  modifier = Modifier.size(16.dp),
-                )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Remove", color = MaterialTheme.colorScheme.tertiary)
+                Text("Report")
+              }
+              if (canDelete) {
+                TextButton(
+                  onClick = {
+                    onDeletePhoto(viewingPhoto.id)
+                    previewPhoto = null
+                  },
+                  modifier = Modifier.testTag("photo_preview_delete_btn"),
+                ) {
+                  Icon(
+                    Icons.Default.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.tertiary,
+                    modifier = Modifier.size(16.dp),
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                  Text("Remove", color = MaterialTheme.colorScheme.tertiary)
+                }
               }
             }
           }

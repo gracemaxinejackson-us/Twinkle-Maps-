@@ -2,7 +2,10 @@ import { DEFAULT_CENTER, STARTER_DISPLAYS } from "./displays.js";
 import { FIREBASE_WEB_CONFIG, FIRESTORE_DATABASE_ID } from "./firebase-config.js";
 
 const APP_PUBLIC_URL = "https://twinklemap.app";
-const ADMIN_SHOWCASE_EMAIL = "gracemaxinejackson@gmail.com";
+// Admin email allowlist (add a second admin email on a new line here and in firestore.rules)
+const ADMIN_EMAIL_ALLOWLIST = [
+  "gracemaxinejackson@gmail.com",
+];
 
 const STORAGE_KEYS = {
   userDisplays: "twinkle_web_user_displays_v1",
@@ -630,19 +633,8 @@ async function processMediaFile(file) {
       previewUrl: dataUrl,
     };
   } catch (err) {
-    if (type.startsWith("image/")) throw err;
-    // Generic fallback for any other media file chosen from device files
-    const posterBase64 = createMediaCardPosterBase64("✨ Holiday Media", name);
-    const localMediaId = "med_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 7);
-    await saveMediaBlobToIdb(localMediaId, file);
-    return {
-      mediaType: "audio",
-      fileName: name,
-      localMediaId,
-      posterBase64,
-      imageBase64: posterBase64,
-      previewUrl: URL.createObjectURL(file),
-    };
+    if (type.startsWith("image/") || isVideo || isAudio) throw err;
+    throw new Error("Unsupported file type. Please choose an image or video file.");
   }
 }
 
@@ -862,8 +854,9 @@ let livePulseTimer = null;
 let unsubscribePublicStream = null;
 let unsubscribeShowcaseStream = null;
 
-function isAdminUser() {
-  return Boolean(state.user?.email && state.user.email.toLowerCase() === ADMIN_SHOWCASE_EMAIL);
+function isAdminUser(email = state.user?.email) {
+  const norm = String(email || "").trim().toLowerCase();
+  return Boolean(norm && ADMIN_EMAIL_ALLOWLIST.includes(norm));
 }
 
 function pulseDisplays(ids) {
@@ -1036,14 +1029,53 @@ function allDisplays() {
   });
 }
 
+const SEARCH_SUFFIX_MAP = {
+  road: "rd",
+  street: "st",
+  avenue: "ave",
+  drive: "dr",
+  lane: "ln",
+  boulevard: "blvd",
+  court: "ct",
+  circle: "cir",
+  place: "pl",
+  parkway: "pkwy",
+  highway: "hwy",
+  terrace: "ter",
+  trail: "trl",
+  way: "wy",
+  north: "n",
+  south: "s",
+  east: "e",
+  west: "w",
+};
+
+function normalizeSearchText(str) {
+  return String(str || "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => SEARCH_SUFFIX_MAP[w] || w)
+    .join(" ");
+}
+
+function displayMatchesQuery(d, rawQ, normQ, uid) {
+  if (!rawQ) return true;
+  const addrPart = isLocationPublic(d, uid) ? d.addressLabel : "";
+  const rawHay = `${d.title} ${d.neighborhood} ${addrPart} ${d.description} ${d.hostNote || ""}`.toLowerCase();
+  if (rawHay.includes(rawQ)) return true;
+  if (!normQ) return false;
+  return normalizeSearchText(rawHay).includes(normQ);
+}
+
 function filteredDisplays() {
   const q = state.searchQuery.trim().toLowerCase();
+  const normQ = normalizeSearchText(q);
+  const uid = viewerUid();
   const nowHour = new Date().getHours();
   return allDisplays().filter((d) => {
-    if (q) {
-      const hay = `${d.title} ${d.neighborhood} ${d.addressLabel} ${d.description} ${d.hostNote || ""}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
+    if (q && !displayMatchesQuery(d, q, normQ, uid)) return false;
     switch (state.activeFilter) {
       case "WORTH_DRIVE":
         if (effectiveWorthCount(d) < 3) return false;
@@ -2630,7 +2662,7 @@ async function openPhotoLightbox(display, photo) {
   }
   document.getElementById("lightboxMeta").textContent = `Shared by ${photo.uploaderName || "Community"}`;
   const uid = viewerUid();
-  const canDelete = photo.uploaderId === uid || display.ownerId === uid;
+  const canDelete = isAdminUser() || photo.uploaderId === uid || display.ownerId === uid;
   document.getElementById("lightboxDeleteBtn").classList.toggle("hidden", !canDelete);
   document.getElementById("photoLightboxModal").classList.remove("hidden");
 }
@@ -2898,17 +2930,21 @@ function openDetailModal(id) {
   const topWorthWrapEl = document.getElementById("detailTopWorthWrap");
   if (topWorthWrapEl) {
     topWorthWrapEl.innerHTML = `
-      <div class="detail-primary-actions-row">
-        ${
-          isPublic
-            ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate</button>`
-            : `<button type="button" class="btn-secondary" id="modalNavigateBtn" disabled title="Address hidden by host">&#129517; Navigate</button>`
-        }
-        <button type="button" class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
-      </div>`;
+      <button type="button" class="btn-worth detail-worth-top-btn ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
+        &#128663; Worth the Drive (${worthCount})
+      </button>`;
   }
 
   document.getElementById("detailBody").innerHTML = `
+    <div class="detail-primary-actions-row">
+      ${
+        isPublic
+          ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate</button>`
+          : `<button type="button" class="btn-secondary" id="modalNavigateBtn" disabled title="Address hidden by host">&#129517; Navigate</button>`
+      }
+      <button type="button" class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
+    </div>
+
     ${
       isEvent || d.startDate || d.endDate
         ? `<div class="event-schedule-box">
@@ -3026,10 +3062,6 @@ function openDetailModal(id) {
         </button>
       </div>
     </div>
-
-    <button type="button" class="btn-worth detail-worth-top-btn ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
-      &#128663; Worth the Drive (${worthCount})
-    </button>
 
     <div class="btn-group">
       <button class="btn-secondary" id="modalCheerBtn" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">${tier.isStar ? `&#9733; Cheer (${cheers})` : `Cheer (${cheers})`}</button>
@@ -3629,11 +3661,124 @@ function switchTab(tabName) {
   if (tabName === "saved") renderSavedTab();
 }
 
+function syncSearchUi() {
+  const q = state.searchQuery || "";
+  const sideInput = document.getElementById("searchInput");
+  if (sideInput && sideInput.value !== q) sideInput.value = q;
+  const mapInput = document.getElementById("mapSearchInput");
+  if (mapInput && mapInput.value !== q) mapInput.value = q;
+  document.getElementById("mapSearchClearBtn")?.classList.toggle("hidden", !q.trim());
+  document.getElementById("mapSearchToggleBtn")?.classList.toggle("active-search", Boolean(q.trim()));
+}
+
+function renderMapSearchResults() {
+  const overlay = document.getElementById("mapSearchOverlay");
+  const resultsEl = document.getElementById("mapSearchResults");
+  if (!overlay || !resultsEl || overlay.classList.contains("hidden")) return;
+  const rawQ = state.searchQuery.trim();
+  const totalCount = allDisplays().length;
+  if (!rawQ) {
+    resultsEl.innerHTML = `<p class="muted" style="margin:2px 4px;">Type a street, address, city, or display name across ${totalCount} displays.</p>`;
+    return;
+  }
+  const matches = filteredDisplays();
+  if (!matches.length) {
+    resultsEl.innerHTML = `
+      <div class="map-search-empty">
+        <p class="muted" style="margin:0;">No displays on TwinkleMap match <strong>${escapeHtml(rawQ)}</strong> yet.</p>
+        <button type="button" class="btn-sm btn-gold" id="mapSearchGeocodeBtn">&#128269; Jump map to &ldquo;${escapeHtml(rawQ)}&rdquo;</button>
+      </div>`;
+    document.getElementById("mapSearchGeocodeBtn")?.addEventListener("click", async () => {
+      const btn = document.getElementById("mapSearchGeocodeBtn");
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = "Looking up address...";
+      }
+      const hit = await geocodeOsm(rawQ);
+      if (hit && map) {
+        closeMapSearch();
+        pauseFollowMyDot();
+        state.searchQuery = "";
+        syncSearchUi();
+        renderAll();
+        runProgrammaticMapMove(() => {
+          map.setView([hit.lat, hit.lng], 16, { animate: true });
+        });
+        showToast(`Centered map on ${rawQ} — tap 📍 Drop a pin to add lights here!`);
+      } else {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = `🔍 Jump map to "${rawQ}"`;
+        }
+        showToast("Address not found — try adding city & state.");
+      }
+    });
+    return;
+  }
+
+  const uid = viewerUid();
+  resultsEl.innerHTML = matches
+    .slice(0, 6)
+    .map((d) => {
+      const addr = isLocationPublic(d, uid) ? d.addressLabel : "Address hidden by host";
+      return `
+        <button type="button" class="map-search-result-item" data-search-pick="${escapeHtml(d.id)}">
+          <span class="map-search-result-meta">
+            <span class="map-search-result-title">${escapeHtml(d.title)}</span>
+            <span class="map-search-result-sub">${escapeHtml(d.neighborhood)} &bull; ${escapeHtml(addr)}</span>
+          </span>
+          <span class="badge badge-gold">View &rarr;</span>
+        </button>`;
+    })
+    .join("");
+
+  resultsEl.querySelectorAll("[data-search-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const disp = allDisplays().find((x) => x.id === btn.dataset.searchPick);
+      if (!disp) return;
+      closeMapSearch();
+      if (map) {
+        pauseFollowMyDot();
+        runProgrammaticMapMove(() => {
+          map.setView([disp.latitude, disp.longitude], 16, { animate: true });
+        });
+      }
+      openDetailModal(disp.id);
+    });
+  });
+}
+
+function openMapSearch() {
+  switchTab("explore");
+  document.querySelector(".explore-layout")?.classList.remove("show-list");
+  setMapMenuHidden(false);
+  const overlay = document.getElementById("mapSearchOverlay");
+  const panel = document.getElementById("mapPanel");
+  const toggleBtn = document.getElementById("mapSearchToggleBtn");
+  if (!overlay) return;
+  overlay.classList.remove("hidden");
+  panel?.classList.add("search-open");
+  toggleBtn?.setAttribute("aria-expanded", "true");
+  syncSearchUi();
+  renderMapSearchResults();
+  setTimeout(() => {
+    document.getElementById("mapSearchInput")?.focus();
+  }, 40);
+}
+
+function closeMapSearch() {
+  document.getElementById("mapSearchOverlay")?.classList.add("hidden");
+  document.getElementById("mapPanel")?.classList.remove("search-open");
+  document.getElementById("mapSearchToggleBtn")?.setAttribute("aria-expanded", "false");
+}
+
 function renderAll() {
+  syncSearchUi();
   renderChips();
   renderDisplaysList();
   renderFloatingBars();
   renderMapOverlays();
+  renderMapSearchResults();
   if (state.activeDetailId && !document.getElementById("detailModal").classList.contains("hidden")) {
     const exists = allDisplays().some((d) => d.id === state.activeDetailId);
     if (exists) openDetailModal(state.activeDetailId);
@@ -3982,12 +4127,11 @@ async function initOptionalFirebase() {
         });
       },
       seedShowcaseDisplays: async (items) => {
-        const email = auth.currentUser?.email?.toLowerCase();
-        if (!auth.currentUser || email !== ADMIN_SHOWCASE_EMAIL) {
+        if (!auth.currentUser || !isAdminUser(auth.currentUser.email)) {
           throw new Error("Admin sign-in required to import curated displays.");
         }
         if (!Array.isArray(items) || !items.length) {
-          throw new Error("Provide a non-empty JSON array of displays.");
+          throw new Error("Provide a non-empty JSON array [...] of displays.");
         }
         const SHOWCASE_ALLOWED_KEYS = [
           "id", "ownerId", "visibility", "title", "addressLabel", "neighborhood",
@@ -4001,42 +4145,119 @@ async function initOptionalFirebase() {
           "openChristmasDay", "communityTags", "hostNote", "carolersOverride",
           "hostClaimed", "hostOptIn", "showcaseSeed"
         ];
+        const VALID_STYLES = new Set(["MUSIC_SYNC", "CLASSIC_WARM", "WONDERLAND", "INFLATABLES", "INTERACTIVE"]);
+        const VALID_CATS = new Set(["NEIGHBORHOOD_HOME", "DRIVE_BY_CHEER", "BIG_DISPLAY", "TICKETED_ATTRACTION", "SANTA_ACTIVITY"]);
+        const VALID_ADM = new Set(["FREE", "PAID", "DONATION"]);
+        const VALID_PRESETS = new Set(["MUSIC", "CLASSIC", "WONDERLAND", "NONE"]);
+        const validationErrors = [];
         const dedupedMap = new Map();
-        for (const raw of items) {
-          if (!raw || typeof raw !== "object") continue;
+
+        items.forEach((raw, idx) => {
+          const rowPrefix = `Item #${idx + 1}`;
+          if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+            validationErrors.push(`${rowPrefix}: expected a JSON object.`);
+            return;
+          }
+          const itemErrors = [];
           const id = typeof raw.id === "string" ? raw.id.trim() : "";
+          const label = id ? `${rowPrefix} (${id})` : rowPrefix;
           if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
-            throw new Error(`Invalid display id: "${id || "(missing)"}"`);
+            itemErrors.push(`invalid or missing id (letters, numbers, _ or - only)`);
           }
-          if (typeof raw.title !== "string" || raw.title.trim().length < 3) {
-            throw new Error(`Display "${id}" is missing a valid title.`);
+          const title = typeof raw.title === "string" ? raw.title.trim() : "";
+          if (title.length < 3 || title.length > 120) {
+            itemErrors.push(`title must be 3–120 characters`);
           }
-          if (!Number.isFinite(Number(raw.latitude)) || !Number.isFinite(Number(raw.longitude))) {
-            throw new Error(`Display "${id}" is missing valid latitude/longitude.`);
+          const addressLabel = typeof raw.addressLabel === "string" ? raw.addressLabel.trim() : "";
+          if (addressLabel.length < 3 || addressLabel.length > 200) {
+            itemErrors.push(`addressLabel must be 3–200 characters`);
           }
+          if (typeof raw.latitude !== "number" || !Number.isFinite(raw.latitude) || raw.latitude < -90 || raw.latitude > 90) {
+            itemErrors.push(`latitude must be a finite number between -90 and 90`);
+          }
+          if (typeof raw.longitude !== "number" || !Number.isFinite(raw.longitude) || raw.longitude < -180 || raw.longitude > 180) {
+            itemErrors.push(`longitude must be a finite number between -180 and 180`);
+          }
+          if ("styleTag" in raw && raw.styleTag != null && !VALID_STYLES.has(raw.styleTag)) {
+            itemErrors.push(`invalid styleTag "${raw.styleTag}"`);
+          }
+          if ("listingCategory" in raw && raw.listingCategory != null && !VALID_CATS.has(raw.listingCategory)) {
+            itemErrors.push(`invalid listingCategory "${raw.listingCategory}"`);
+          }
+          if ("admissionType" in raw && raw.admissionType != null && !VALID_ADM.has(raw.admissionType)) {
+            itemErrors.push(`invalid admissionType "${raw.admissionType}"`);
+          }
+          if ("photoPreset" in raw && raw.photoPreset != null && !VALID_PRESETS.has(raw.photoPreset)) {
+            itemErrors.push(`invalid photoPreset "${raw.photoPreset}"`);
+          }
+          if ("startHour24" in raw && raw.startHour24 != null && (!Number.isInteger(raw.startHour24) || raw.startHour24 < 0 || raw.startHour24 > 23)) {
+            itemErrors.push(`startHour24 must be an integer 0–23`);
+          }
+          if ("endHour24" in raw && raw.endHour24 != null && (!Number.isInteger(raw.endHour24) || raw.endHour24 < 0 || raw.endHour24 > 24)) {
+            itemErrors.push(`endHour24 must be an integer 0–24`);
+          }
+
+          if (itemErrors.length) {
+            validationErrors.push(`${label}: ${itemErrors.join("; ")}.`);
+            return;
+          }
+
           const clean = { id };
           for (const key of SHOWCASE_ALLOWED_KEYS) {
             if (key !== "id" && key in raw && raw[key] !== undefined) {
               clean[key] = raw[key];
             }
           }
+          clean.ownerId = typeof clean.ownerId === "string" && clean.ownerId.trim() ? clean.ownerId.trim().slice(0, 128) : "community_showcase";
+          clean.visibility = clean.visibility === "PRIVATE" ? "PRIVATE" : "PUBLIC";
+          clean.title = title;
+          clean.addressLabel = addressLabel;
+          clean.neighborhood = (typeof clean.neighborhood === "string" && clean.neighborhood.trim().length >= 2)
+            ? clean.neighborhood.trim().slice(0, 80)
+            : (typeof raw.city === "string" && raw.city.trim().length >= 2 ? raw.city.trim().slice(0, 80) : "Neighborhood");
+          clean.description = typeof clean.description === "string" ? clean.description.slice(0, 800) : "";
+          clean.styleTag = clean.styleTag || "CLASSIC_WARM";
+          clean.listingCategory = clean.listingCategory || "BIG_DISPLAY";
+          clean.admissionType = clean.admissionType || "FREE";
+          clean.viewingHours = (typeof clean.viewingHours === "string" && clean.viewingHours.trim().length >= 3)
+            ? clean.viewingHours.trim().slice(0, 80)
+            : "5:30 PM – 10:00 PM";
+          clean.startHour24 = Number.isInteger(clean.startHour24) ? clean.startHour24 : 17;
+          clean.endHour24 = Number.isInteger(clean.endHour24) ? clean.endHour24 : 22;
+          clean.kidFriendly = typeof clean.kidFriendly === "boolean" ? clean.kidFriendly : true;
+          clean.walkThrough = typeof clean.walkThrough === "boolean" ? clean.walkThrough : false;
+          clean.activeTonight = typeof clean.activeTonight === "boolean" ? clean.activeTonight : true;
+          clean.photoPreset = clean.photoPreset || "CLASSIC";
+          clean.cheerCount = Number.isInteger(clean.cheerCount) && clean.cheerCount >= 0 ? clean.cheerCount : 0;
+          clean.showLocationPublicly = typeof clean.showLocationPublicly === "boolean" ? clean.showLocationPublicly : true;
+          clean.approachOptions = Array.isArray(clean.approachOptions) ? clean.approachOptions.slice(0, 5) : ["VIEW_FROM_CAR"];
+          clean.openChristmasEve = Boolean(clean.openChristmasEve);
+          clean.openChristmasDay = Boolean(clean.openChristmasDay);
+          clean.communityTags = Array.isArray(clean.communityTags) ? clean.communityTags.slice(0, 8) : [];
+          clean.showcaseSeed = typeof clean.showcaseSeed === "boolean" ? clean.showcaseSeed : true;
+
           if (clean.carolersOverride !== true && clean.carolersOverride !== false) {
             delete clean.carolersOverride;
           }
           const explicitlyHostOptedIn = clean.hostClaimed === true && clean.hostOptIn === true;
           if (!explicitlyHostOptedIn) {
-            clean.communityTags = Array.isArray(clean.communityTags)
-              ? clean.communityTags.filter((t) => !isHostOptInOnlyTag(t))
-              : [];
-            if (Array.isArray(clean.approachOptions)) {
-              clean.approachOptions = clean.approachOptions.filter((a) => a !== "ACCEPTING_CAROLERS");
-            }
+            clean.communityTags = clean.communityTags.filter((t) => !isHostOptInOnlyTag(t));
+            clean.approachOptions = clean.approachOptions.filter((a) => a !== "ACCEPTING_CAROLERS");
             if (clean.carolersOverride === true) {
               delete clean.carolersOverride;
             }
           }
           dedupedMap.set(id, clean);
+        });
+
+        if (validationErrors.length) {
+          const batchErr = new Error(
+            `Batch rejected (${validationErrors.length} error${validationErrors.length === 1 ? "" : "s"}). No pins were imported.`
+          );
+          batchErr.validationErrors = validationErrors;
+          throw batchErr;
         }
+
         const deduped = Array.from(dedupedMap.values());
         if (!deduped.length) {
           throw new Error("No valid displays found to import.");
@@ -4052,6 +4273,7 @@ async function initOptionalFirebase() {
             const payload = {
               ...item,
               updatedAt: fsMod.serverTimestamp(),
+              updatedBy: auth.currentUser.uid,
             };
             if (!existingIds.has(item.id)) {
               payload.createdAt = fsMod.serverTimestamp();
@@ -4134,6 +4356,20 @@ function updateHelpStatsAndAdminUi() {
   }
 }
 
+function renderAdminImportErrors(errors = []) {
+  const box = document.getElementById("adminImportErrorBox");
+  if (!box) return;
+  if (!errors.length) {
+    box.innerHTML = "";
+    box.classList.add("hidden");
+    return;
+  }
+  const itemsHtml = errors.slice(0, 12).map((e) => `<li>${escapeHtml(e)}</li>`).join("");
+  const extra = errors.length > 12 ? `<li>...and ${errors.length - 12} more error(s).</li>` : "";
+  box.innerHTML = `<strong>Batch rejected (${errors.length} error${errors.length === 1 ? "" : "s"}) — 0 pins imported:</strong><ul>${itemsHtml}${extra}</ul>`;
+  box.classList.remove("hidden");
+}
+
 async function importStarterDisplaysToShowcase() {
   if (!isAdminUser()) {
     showToast("Sign in with the admin Google account first.");
@@ -4143,21 +4379,25 @@ async function importStarterDisplaysToShowcase() {
     showToast("Firebase connection not ready yet.");
     return;
   }
+  renderAdminImportErrors([]);
   const btn = document.getElementById("adminSeedShowcaseBtn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = `Importing ${STARTER_DISPLAYS.length} curated pins...`;
+    btn.textContent = `Seeding ${STARTER_DISPLAYS.length} curated pins...`;
   }
   try {
     const { imported, liveTotal } = await state.firebaseApi.seedShowcaseDisplays(STARTER_DISPLAYS);
     updateHelpStatsAndAdminUi();
-    showToast(`Imported ${imported}, live total ${liveTotal}`);
+    const statusEl = document.getElementById("adminShowcaseStatusText");
+    const msg = `Seeded ${imported}. Live showcase total: ${liveTotal}`;
+    if (statusEl) statusEl.textContent = msg;
+    showToast(msg);
   } catch (err) {
-    showToast(err?.message || "Could not import curated pins to Firebase.");
+    showToast(err?.message || "Could not seed showcase_displays.");
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.textContent = "Import Starter Pins to Firebase";
+      btn.textContent = "Seed showcase_displays from bundled displays";
     }
   }
 }
@@ -4171,39 +4411,49 @@ async function importJsonBatchToShowcase() {
     showToast("Firebase connection not ready yet.");
     return;
   }
+  renderAdminImportErrors([]);
   const inputEl = document.getElementById("adminImportJsonInput");
   const rawText = (inputEl?.value || "").trim();
   if (!rawText) {
+    renderAdminImportErrors(["Paste a JSON array [...] of curated pins first."]);
     showToast("Paste a JSON array of curated pins first.");
     return;
   }
   let parsed;
   try {
     parsed = JSON.parse(rawText);
-  } catch {
-    showToast("Invalid JSON. Paste a valid JSON array [...] of displays.");
+  } catch (parseErr) {
+    renderAdminImportErrors([`Invalid JSON syntax: ${parseErr?.message || "could not parse JSON"}`]);
+    showToast("Invalid JSON. Fix syntax errors and retry.");
     return;
   }
   if (!Array.isArray(parsed) || !parsed.length) {
+    renderAdminImportErrors(["JSON root must be a non-empty array [...] of display objects."]);
     showToast("JSON must be a non-empty array [...] of display objects.");
     return;
   }
   const btn = document.getElementById("adminImportJsonBtn");
   if (btn) {
     btn.disabled = true;
-    btn.textContent = `Upserting ${parsed.length} pins...`;
+    btn.textContent = `Validating & importing ${parsed.length} pins...`;
   }
   try {
     const { imported, liveTotal } = await state.firebaseApi.seedShowcaseDisplays(parsed);
     if (inputEl) inputEl.value = "";
+    renderAdminImportErrors([]);
     updateHelpStatsAndAdminUi();
     const statusEl = document.getElementById("adminShowcaseStatusText");
+    const msg = `Imported ${imported} pins. Live total: ${liveTotal}`;
     if (statusEl) {
-      statusEl.textContent = `Imported ${imported}, live total ${liveTotal} in Firestore showcase_displays.`;
+      statusEl.textContent = msg;
     }
-    showToast(`Imported ${imported}, live total ${liveTotal}`);
+    showToast(msg);
   } catch (err) {
-    showToast(err?.message || "Could not upsert JSON batch to Firebase.");
+    const errList = Array.isArray(err?.validationErrors) && err.validationErrors.length
+      ? err.validationErrors
+      : [err?.message || "Could not import JSON batch to Firebase."];
+    renderAdminImportErrors(errList);
+    showToast(err?.message || "Could not import JSON batch to Firebase.");
   } finally {
     if (btn) {
       btn.disabled = false;
@@ -5371,11 +5621,40 @@ function wireEvents() {
     })
   );
 
-  document.getElementById("searchInput").addEventListener("input", (e) => {
-    state.searchQuery = e.target.value;
+  const handleSearchInput = (val) => {
+    state.searchQuery = val;
+    syncSearchUi();
     renderDisplaysList();
     renderMapOverlays();
+    renderMapSearchResults();
+  };
+
+  document.getElementById("searchInput")?.addEventListener("input", (e) => {
+    handleSearchInput(e.target.value);
   });
+  document.getElementById("mapSearchInput")?.addEventListener("input", (e) => {
+    handleSearchInput(e.target.value);
+  });
+  document.getElementById("mapSearchInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeMapSearch();
+  });
+  document.getElementById("mapSearchToggleBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    closeTopMenus();
+    const overlay = document.getElementById("mapSearchOverlay");
+    const onExplore = document.getElementById("viewExplore")?.classList.contains("active");
+    const showingList = document.querySelector(".explore-layout")?.classList.contains("show-list");
+    if (overlay && !overlay.classList.contains("hidden") && onExplore && !showingList) {
+      closeMapSearch();
+    } else {
+      openMapSearch();
+    }
+  });
+  document.getElementById("mapSearchClearBtn")?.addEventListener("click", () => {
+    handleSearchInput("");
+    document.getElementById("mapSearchInput")?.focus();
+  });
+  document.getElementById("mapSearchCloseBtn")?.addEventListener("click", closeMapSearch);
 
   document.getElementById("mapStyleBtn").addEventListener("click", () => {
     closeTopMenus();
@@ -5984,6 +6263,13 @@ function wireEvents() {
   document.getElementById("closeLightboxBtn")?.addEventListener("click", closePhotoLightbox);
   document.getElementById("photoLightboxModal")?.addEventListener("click", (e) => {
     if (e.target.id === "photoLightboxModal") closePhotoLightbox();
+  });
+  document.getElementById("lightboxReportBtn")?.addEventListener("click", () => {
+    const active = state.activeLightboxPhoto;
+    closePhotoLightbox();
+    if (!active?.display) return;
+    state.bugSelectedReason = "Photo / safety issue";
+    openBugFixModal({ mode: "LOCATION", display: active.display });
   });
   document.getElementById("lightboxDeleteBtn")?.addEventListener("click", async () => {
     const active = state.activeLightboxPhoto;

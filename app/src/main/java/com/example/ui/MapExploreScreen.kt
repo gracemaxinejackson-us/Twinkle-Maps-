@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,6 +91,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -168,6 +170,8 @@ fun MapExploreScreen(
   var pendingStartCruise by remember { mutableStateOf(false) }
   var isVerifyingCarolersLocation by remember { mutableStateOf(false) }
   var pendingVerifyCarolersDisplay by remember { mutableStateOf<LightDisplay?>(null) }
+  var isGeocodingSearch by remember { mutableStateOf(false) }
+  val focusManager = LocalFocusManager.current
 
   var hasLocationPermission by remember {
     mutableStateOf(
@@ -331,6 +335,7 @@ fun MapExploreScreen(
         photos = selectedDisplayPhotos,
         currentUserId = viewModel.currentUserId,
         isGuest = isGuest,
+        canAdminModerate = !isGuest && authUser?.email?.lowercase() in ADMIN_EMAIL_ALLOWLIST,
         currentLocation = currentLocation,
         isVerifyingLocation = isVerifyingCarolersLocation,
         isUploadingPhoto = isUploadingPhoto,
@@ -799,6 +804,140 @@ fun MapExploreScreen(
             onSignOut = onSignOut,
             translucent = true,
           )
+
+          if (searchQuery.isNotBlank()) {
+            Surface(
+              shape = RoundedCornerShape(16.dp),
+              color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+              tonalElevation = 4.dp,
+              shadowElevation = 4.dp,
+              modifier =
+                Modifier.fillMaxWidth()
+                  .padding(horizontal = 12.dp, vertical = 2.dp)
+                  .testTag("map_search_results_card"),
+            ) {
+              val trimmedQuery = searchQuery.trim()
+              if (displays.isNotEmpty()) {
+                val previewMatches = displays.take(5)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                  previewMatches.forEachIndexed { idx, item ->
+                    val addressText =
+                      if (item.isLocationPublicFor(viewModel.currentUserId)) {
+                        item.addressLabel
+                      } else {
+                        "Address hidden by host"
+                      }
+                    Row(
+                      verticalAlignment = Alignment.CenterVertically,
+                      horizontalArrangement = Arrangement.spacedBy(10.dp),
+                      modifier =
+                        Modifier.fillMaxWidth()
+                          .heightIn(min = 48.dp)
+                          .clickable {
+                            focusManager.clearFocus()
+                            issueCameraFocus(MapPoint(item.latitude, item.longitude), 15.8)
+                            viewModel.selectDisplay(item.id)
+                          }
+                          .padding(horizontal = 14.dp, vertical = 10.dp)
+                          .testTag("map_search_result_${item.id}"),
+                    ) {
+                      Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                          text = item.title,
+                          style = MaterialTheme.typography.titleSmall,
+                          fontWeight = FontWeight.SemiBold,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text = "${item.neighborhood} • $addressText",
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                          maxLines = 1,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                      }
+                      Text(
+                        text = "View",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold,
+                      )
+                    }
+                    if (idx < previewMatches.lastIndex) {
+                      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                  }
+                  if (displays.size > 5) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    Text(
+                      text = "Showing top 5 of ${displays.size} matches",
+                      style = MaterialTheme.typography.labelSmall,
+                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                  }
+                }
+              } else {
+                Column(
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                  modifier = Modifier.fillMaxWidth().padding(14.dp),
+                ) {
+                  Text(
+                    text = "No displays on TwinkleMap match \"$trimmedQuery\" yet.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                  Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                  ) {
+                    Button(
+                      onClick = {
+                        focusManager.clearFocus()
+                        scope.launch {
+                          isGeocodingSearch = true
+                          val hit = locationHelper.geocodeAddress(trimmedQuery)
+                          isGeocodingSearch = false
+                          if (hit != null) {
+                            viewModel.updateSearchQuery("")
+                            issueCameraFocus(hit.latLng, 16.0)
+                            viewModel.showSnackbar("Centered map on $trimmedQuery")
+                          } else {
+                            viewModel.showSnackbar("Address not found — try adding city & state.")
+                          }
+                        }
+                      },
+                      enabled = !isGeocodingSearch,
+                      modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("map_search_geocode_btn"),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Default.Search,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = if (isGeocodingSearch) "Searching..." else "Jump map here",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    OutlinedButton(
+                      onClick = {
+                        focusManager.clearFocus()
+                        viewModel.updateSearchQuery("")
+                      },
+                      modifier = Modifier.heightIn(min = 48.dp).testTag("map_search_clear_btn"),
+                    ) {
+                      Text("Clear")
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
 
@@ -1673,3 +1812,9 @@ private fun CruisePinDetailSheetContent(
     }
   }
 }
+
+// Add a second admin email on a new line here (and in firestore.rules + web/app.js)
+private val ADMIN_EMAIL_ALLOWLIST =
+  setOf(
+    "gracemaxinejackson@gmail.com",
+  )
