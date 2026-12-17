@@ -33,9 +33,9 @@ import androidx.compose.material.icons.automirrored.filled.DirectionsWalk
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddAPhoto
-import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Celebration
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChildCare
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ConfirmationNumber
@@ -169,11 +169,13 @@ fun DisplayCard(
   display: LightDisplay,
   routeOrderNumber: Int?,
   isFavorite: Boolean,
+  isVisited: Boolean = false,
   currentUserId: String = "",
   onCardClick: () -> Unit,
   onToggleRoute: () -> Unit,
   onToggleFavorite: () -> Unit,
   onCheer: () -> Unit,
+  onToggleVisited: () -> Unit = {},
   onReport: (String, String) -> Unit = { _, _ -> },
   onBlock: () -> Unit = {},
   modifier: Modifier = Modifier,
@@ -282,6 +284,22 @@ fun DisplayCard(
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = if (cheerTier == CheerTier.STAR || cheerTier == CheerTier.RADIANT) Color(0xFF1E1400) else Color.White,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+              )
+            }
+          }
+
+          if (isVisited) {
+            Surface(
+              shape = RoundedCornerShape(50),
+              color = Color(0xFF16A34A).copy(alpha = 0.94f),
+            ) {
+              Text(
+                text = "✓ Visited",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
                 maxLines = 1,
                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
               )
@@ -551,20 +569,20 @@ fun DisplayCard(
           }
 
           TextButton(
-            onClick = onBlock,
-            modifier = Modifier.height(48.dp).testTag("block_card_btn_${display.id}"),
+            onClick = onToggleVisited,
+            modifier = Modifier.height(48.dp).testTag("visited_card_btn_${display.id}"),
           ) {
             Icon(
-              imageVector = Icons.Default.Block,
+              imageVector = if (isVisited) Icons.Default.CheckCircle else Icons.Default.Check,
               contentDescription = null,
-              tint = MaterialTheme.colorScheme.tertiary,
+              tint = if (isVisited) Color(0xFF4ADE80) else MaterialTheme.colorScheme.secondary,
               modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-              "Block",
+              text = if (isVisited) "Visited" else "Already Visited",
               style = MaterialTheme.typography.labelMedium,
-              color = MaterialTheme.colorScheme.tertiary,
+              color = if (isVisited) Color(0xFF4ADE80) else MaterialTheme.colorScheme.secondary,
             )
           }
         }
@@ -616,6 +634,7 @@ fun DisplayDetailSheetContent(
   isUploadingPhoto: Boolean,
   routeOrderNumber: Int?,
   isFavorite: Boolean,
+  isVisited: Boolean = false,
   onToggleCarolers: (Boolean) -> Unit = {},
   onVerifyExactLocation: () -> Unit = {},
   onUploadPhoto: (Uri, String) -> Unit,
@@ -623,6 +642,7 @@ fun DisplayDetailSheetContent(
   onToggleRoute: () -> Unit,
   onToggleFavorite: () -> Unit,
   onCheer: () -> Unit,
+  onToggleVisited: () -> Unit = {},
   onReport: (String, String) -> Unit = { _, _ -> },
   onBlock: () -> Unit = {},
   onRequireSignIn: (String) -> Unit = {},
@@ -1001,53 +1021,63 @@ fun DisplayDetailSheetContent(
       display.isUserAtExactLocation(currentLocation?.latitude, currentLocation?.longitude)
     val canToggleCarolers = isHomeOwner || isOnSiteForCarolers
     val currentlyAcceptingCarolers = display.acceptsCarolers()
+    val hasCuratedCommunityContent =
+      freeCommunityTags.isNotEmpty() ||
+        display.effectiveCommunityTags().isNotEmpty() ||
+        !display.hostNote.isNullOrBlank() ||
+        canToggleCarolers ||
+        display.showsCarolersBadgeFor(currentUserId) ||
+        (!isGuest && locationPublic && display.effectiveApproachOptions().isNotEmpty())
 
-    Card(
-      shape = RoundedCornerShape(18.dp),
-      colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-      modifier = Modifier.fillMaxWidth().testTag("community_details_card"),
-    ) {
-      Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.SpaceBetween,
-          verticalAlignment = Alignment.CenterVertically,
-        ) {
-          Text(
-            text = "Community Details",
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary,
-          )
-          Surface(
-            shape = RoundedCornerShape(50),
-            color = MaterialTheme.colorScheme.secondaryContainer,
+    if (!display.isCuratedShowcase || hasCuratedCommunityContent) {
+      Card(
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier.fillMaxWidth().testTag("community_details_card"),
+      ) {
+        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "Pantry & Community Free",
-              style = MaterialTheme.typography.labelSmall,
-              color = MaterialTheme.colorScheme.onSecondaryContainer,
-              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              text = "Community Details",
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.primary,
             )
-          }
-        }
-
-        Text(
-          text = "Pantry boxes and community resource info are always free to view for everyone.",
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        if (freeCommunityTags.isNotEmpty()) {
-          FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            freeCommunityTags.forEach { tag ->
-              FeaturePill(icon = null, text = tag.label)
+            if (freeCommunityTags.isNotEmpty()) {
+              Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+              ) {
+                Text(
+                  text = "Pantry & Community Free",
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                )
+              }
             }
           }
-        }
+
+          if (freeCommunityTags.isNotEmpty()) {
+            Text(
+              text = "Pantry boxes and community resource info are always free to view for everyone.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            FlowRow(
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              freeCommunityTags.forEach { tag ->
+                FeaturePill(icon = null, text = tag.label)
+              }
+            }
+          }
 
         if (isGuest) {
           Surface(
@@ -1275,6 +1305,7 @@ fun DisplayDetailSheetContent(
         }
       }
     }
+    }
 
     Spacer(modifier = Modifier.height(14.dp))
 
@@ -1405,28 +1436,8 @@ fun DisplayDetailSheetContent(
 
     Row(
       modifier = Modifier.fillMaxWidth(),
-      horizontalArrangement = Arrangement.spacedBy(10.dp),
+      horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-      Button(
-        onClick = onToggleRoute,
-        shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_toggle_route"),
-      ) {
-        Icon(
-          imageVector = if (routeOrderNumber != null) Icons.Default.Check else Icons.Default.Add,
-          contentDescription = null,
-          modifier = Modifier.size(18.dp),
-        )
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-          text =
-            if (routeOrderNumber != null) "Stop #$routeOrderNumber (Remove)"
-            else "Add to Evening Route",
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-
       FilledTonalButton(
         onClick = {
           if (!locationPublic) return@FilledTonalButton
@@ -1438,14 +1449,35 @@ fun DisplayDetailSheetContent(
         },
         enabled = locationPublic,
         shape = RoundedCornerShape(14.dp),
-        modifier = Modifier.height(48.dp).testTag("detail_directions_btn"),
+        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_directions_btn"),
       ) {
         Icon(
           imageVector = Icons.Default.Directions,
           contentDescription = "Navigate in Google Maps",
+          modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(4.dp))
-        Text("Navigate")
+        Text("Navigate", maxLines = 1, overflow = TextOverflow.Ellipsis)
+      }
+
+      Button(
+        onClick = onToggleRoute,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_toggle_route"),
+      ) {
+        Icon(
+          imageVector = if (routeOrderNumber != null) Icons.Default.Check else Icons.Default.Add,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.width(4.dp))
+        Text(
+          text =
+            if (routeOrderNumber != null) "Stop #$routeOrderNumber"
+            else "Add to Route",
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
 
@@ -1573,18 +1605,23 @@ fun DisplayDetailSheetContent(
         Text("Report")
       }
       OutlinedButton(
-        onClick = onBlock,
+        onClick = onToggleVisited,
         shape = RoundedCornerShape(12.dp),
-        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_block_btn"),
+        modifier = Modifier.weight(1f).height(48.dp).testTag("detail_visited_btn"),
       ) {
         Icon(
-          Icons.Default.Block,
+          imageVector = if (isVisited) Icons.Default.CheckCircle else Icons.Default.Check,
           contentDescription = null,
-          tint = MaterialTheme.colorScheme.tertiary,
+          tint = if (isVisited) Color(0xFF4ADE80) else MaterialTheme.colorScheme.secondary,
           modifier = Modifier.size(18.dp),
         )
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Block", color = MaterialTheme.colorScheme.tertiary)
+        Text(
+          text = if (isVisited) "Visited" else "Already Visited",
+          color = if (isVisited) Color(0xFF4ADE80) else MaterialTheme.colorScheme.secondary,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
 
@@ -1626,11 +1663,11 @@ private fun ReportListingDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Safety: Report or Block") },
+    title = { Text("Report or Hide Spot") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-          text = "Report \"$displayTitle\" or block it from your map:",
+          text = "Report \"$displayTitle\" for review or hide it from your map:",
           style = MaterialTheme.typography.bodySmall,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -1674,7 +1711,7 @@ private fun ReportListingDialog(
     dismissButton = {
       Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         TextButton(onClick = onBlock) {
-          Text("Block", color = MaterialTheme.colorScheme.tertiary)
+          Text("Hide from map", color = MaterialTheme.colorScheme.tertiary)
         }
         TextButton(onClick = onDismiss) { Text("Cancel") }
       }

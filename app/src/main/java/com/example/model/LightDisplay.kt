@@ -127,6 +127,14 @@ enum class CommunityTag(
   companion object {
     fun fromWireOrNull(raw: String?): CommunityTag? =
       entries.firstOrNull { it.wireValue == raw }
+
+    fun isHostOptInOnly(raw: String?): Boolean {
+      val upper = raw?.trim()?.uppercase().orEmpty()
+      return upper == PANTRY_STOCKED.wireValue ||
+        upper == CAROLERS_WELCOME.wireValue ||
+        upper == LITTLE_FREE_LIBRARY.wireValue ||
+        upper.startsWith("EXTRA_WELCOME")
+    }
   }
 }
 
@@ -210,9 +218,38 @@ data class LightDisplay(
   @ServerTimestamp val createdAt: Timestamp? = null,
   @ServerTimestamp val updatedAt: Timestamp? = null,
   @get:Exclude val showcaseSeed: Boolean = false,
+  @get:Exclude val hostClaimed: Boolean = false,
+  @get:Exclude val hostOptIn: Boolean = false,
   @get:Exclude val localPhotoUri: String? = null,
   @get:Exclude val photoUrl: String? = null,
 ) {
+  @get:Exclude
+  val isCuratedShowcase: Boolean
+    get() = showcaseSeed || ownerId == "community_showcase" || id.startsWith("showcase_")
+
+  @get:Exclude
+  val hasExplicitHostOptIn: Boolean
+    get() = hostClaimed && hostOptIn
+
+  fun sanitizedForCuratedGuard(): LightDisplay {
+    if (!isCuratedShowcase || hasExplicitHostOptIn) return this
+    val filteredTags = communityTags.filterNot { CommunityTag.isHostOptInOnly(it) }
+    val filteredApproaches = approachOptions.filterNot { it == ApproachOption.ACCEPTING_CAROLERS.wireValue }
+    val nextOverride = if (carolersOverride == true) null else carolersOverride
+    return if (
+      filteredTags.size == communityTags.size &&
+        filteredApproaches.size == approachOptions.size &&
+        nextOverride == carolersOverride
+    ) {
+      this
+    } else {
+      copy(
+        communityTags = filteredTags,
+        approachOptions = filteredApproaches,
+        carolersOverride = nextOverride,
+      )
+    }
+  }
   @get:Exclude
   val displayStyle: DisplayStyle
     get() = DisplayStyle.fromWire(styleTag)
@@ -267,7 +304,11 @@ data class LightDisplay(
     isHomeOwner(viewerId) || isUserAtExactLocation(userLat, userLng)
 
   fun resolvedApproachOptions(): List<ApproachOption> {
-    val parsed = approachOptions.mapNotNull { ApproachOption.fromWireOrNull(it) }.distinct()
+    val parsed =
+      approachOptions
+        .filterNot { isCuratedShowcase && !hasExplicitHostOptIn && it == ApproachOption.ACCEPTING_CAROLERS.wireValue }
+        .mapNotNull { ApproachOption.fromWireOrNull(it) }
+        .distinct()
     if (parsed.isNotEmpty()) return parsed
     return if (showcaseSeed) {
       listOf(if (walkThrough) ApproachOption.PARK_AND_WALK else ApproachOption.VIEW_FROM_CAR)
@@ -277,7 +318,10 @@ data class LightDisplay(
   }
 
   fun resolvedCommunityTags(): List<CommunityTag> =
-    communityTags.mapNotNull { CommunityTag.fromWireOrNull(it) }.distinct()
+    communityTags
+      .filterNot { isCuratedShowcase && !hasExplicitHostOptIn && CommunityTag.isHostOptInOnly(it) }
+      .mapNotNull { CommunityTag.fromWireOrNull(it) }
+      .distinct()
 
   fun effectiveApproachOptions(): List<ApproachOption> {
     val base = resolvedApproachOptions().toMutableList()
@@ -303,8 +347,12 @@ data class LightDisplay(
 
   fun acceptsCarolers(): Boolean =
     carolersOverride
-      ?: (ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
-        CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags())
+      ?: if (isCuratedShowcase && !hasExplicitHostOptIn) {
+        false
+      } else {
+        ApproachOption.ACCEPTING_CAROLERS in resolvedApproachOptions() ||
+          CommunityTag.CAROLERS_WELCOME in resolvedCommunityTags()
+      }
 
   fun isPublicWalkThroughForCarolers(): Boolean {
     val cat = resolvedCategory
@@ -322,7 +370,7 @@ data class LightDisplay(
     if (!isLocationPublicFor(viewerId)) return false
     if (resolvedCategory == ListingCategory.DRIVE_BY_CHEER) return false
     if (carolersOverride == false) return false
-    return acceptsCarolers() || isPublicWalkThroughForCarolers()
+    return acceptsCarolers()
   }
 
   fun showsPinBellFor(viewerId: String): Boolean =

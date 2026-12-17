@@ -434,8 +434,7 @@ fun RegisterHomeScreen(
                 if (isAtExactPin) setOf(ApproachOption.VIEW_FROM_CAR)
                 else setOf(ApproachOption.VIEW_FROM_CAR)
               val nextTags =
-                (if (isAtExactPin) it.communityTags else it.communityTags - CommunityTag.CAROLERS_WELCOME) +
-                  CommunityTag.EXTRA_WELCOME_DRIVE_BY
+                if (isAtExactPin) it.communityTags else it.communityTags - CommunityTag.CAROLERS_WELCOME
               it.copy(
                 category = ListingCategory.DRIVE_BY_CHEER,
                 admissionType = AdmissionType.FREE,
@@ -489,8 +488,7 @@ fun RegisterHomeScreen(
                 else draft.approachOptions
               val autoTags =
                 if (cat == ListingCategory.DRIVE_BY_CHEER) {
-                  (if (isAtExactPin) draft.communityTags else draft.communityTags - CommunityTag.CAROLERS_WELCOME) +
-                    CommunityTag.EXTRA_WELCOME_DRIVE_BY
+                  if (isAtExactPin) draft.communityTags else draft.communityTags - CommunityTag.CAROLERS_WELCOME
                 } else {
                   draft.communityTags
                 }

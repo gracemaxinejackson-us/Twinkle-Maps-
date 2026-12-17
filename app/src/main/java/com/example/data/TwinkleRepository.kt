@@ -108,8 +108,10 @@ class TwinkleRepository(
       createdAt = doc.getTimestamp("createdAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
       updatedAt = doc.getTimestamp("updatedAt", DocumentSnapshot.ServerTimestampBehavior.ESTIMATE),
       showcaseSeed = doc.getBoolean("showcaseSeed") ?: true,
+      hostClaimed = doc.getBoolean("hostClaimed") ?: false,
+      hostOptIn = doc.getBoolean("hostOptIn") ?: false,
       photoUrl = doc.getString("photoUrl"),
-    )
+    ).sanitizedForCuratedGuard()
   }
 
   fun observePublicDisplays(userId: String): Flow<List<LightDisplay>> = flow {

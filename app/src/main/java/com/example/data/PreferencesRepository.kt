@@ -34,6 +34,9 @@ class PreferencesRepository(private val context: Context) {
   val blockedDisplayIds: Flow<Set<String>> =
     appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_BLOCKED_DISPLAYS] ?: emptySet() }
 
+  val visitedDisplayIds: Flow<Set<String>> =
+    appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_VISITED_DISPLAYS] ?: emptySet() }
+
   val dismissedInstallBanner: Flow<Boolean> =
     appContext.twinkleDataStore.data.map { prefs -> prefs[KEY_DISMISSED_INSTALL_BANNER] ?: false }
 
@@ -88,6 +91,22 @@ class PreferencesRepository(private val context: Context) {
     }
   }
 
+  suspend fun toggleVisitedDisplayId(displayId: String): Boolean {
+    if (displayId.isBlank()) return false
+    var nowVisited = false
+    appContext.twinkleDataStore.edit { prefs ->
+      val current = prefs[KEY_VISITED_DISPLAYS] ?: emptySet()
+      if (displayId in current) {
+        prefs[KEY_VISITED_DISPLAYS] = current - displayId
+        nowVisited = false
+      } else {
+        prefs[KEY_VISITED_DISPLAYS] = current + displayId
+        nowVisited = true
+      }
+    }
+    return nowVisited
+  }
+
   suspend fun setDismissedInstallBanner(dismissed: Boolean) {
     appContext.twinkleDataStore.edit { it[KEY_DISMISSED_INSTALL_BANNER] = dismissed }
   }
@@ -127,6 +146,7 @@ class PreferencesRepository(private val context: Context) {
     val KEY_NIGHT_MAP_STYLE = booleanPreferencesKey("night_map_style")
     val KEY_DWELL_MINUTES = intPreferencesKey("dwell_minutes")
     val KEY_BLOCKED_DISPLAYS = stringSetPreferencesKey("blocked_display_ids")
+    val KEY_VISITED_DISPLAYS = stringSetPreferencesKey("visited_display_ids")
     val KEY_DISMISSED_INSTALL_BANNER = booleanPreferencesKey("dismissed_install_banner")
     val KEY_CRUISE_PINS = stringPreferencesKey("cruise_pins_json")
     const val PREFIX_PHOTO = "photo_path_"

@@ -208,7 +208,7 @@ class ExampleUnitTest {
 
     val walkThroughHome =
       ordinaryHome.copy(id = "home_walk", walkThrough = true)
-    assertTrue(walkThroughHome.showsCarolersBadgeFor("visitor"))
+    assertFalse(walkThroughHome.showsCarolersBadgeFor("visitor"))
     assertFalse(walkThroughHome.showsPinBellFor("visitor"))
 
     val driveThroughBig =
@@ -222,7 +222,7 @@ class ExampleUnitTest {
     assertFalse(driveThroughBig.showsPinBellFor("visitor"))
 
     val walkThroughBig = driveThroughBig.copy(id = "big_walk", walkThrough = true)
-    assertTrue(walkThroughBig.showsCarolersBadgeFor("visitor"))
+    assertFalse(walkThroughBig.showsCarolersBadgeFor("visitor"))
     assertFalse(walkThroughBig.showsPinBellFor("visitor"))
 
     val paidAttraction =
@@ -249,5 +249,44 @@ class ExampleUnitTest {
       )
     assertFalse(driveByCheer.showsCarolersBadgeFor("visitor"))
     assertFalse(driveByCheer.showsPinBellFor("visitor"))
+  }
+
+  @Test
+  fun curatedPinsStripHostOptInTagsWhileUserPinsKeepThem() {
+    val curated =
+      LightDisplay(
+        id = "showcase_edmonton_candy_cane",
+        ownerId = "community_showcase",
+        showcaseSeed = true,
+        communityTags =
+          listOf(
+            CommunityTag.PANTRY_STOCKED.wireValue,
+            CommunityTag.CAROLERS_WELCOME.wireValue,
+            CommunityTag.LITTLE_FREE_LIBRARY.wireValue,
+            CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue,
+            CommunityTag.LOCAL_GOODS.wireValue,
+          ),
+      ).sanitizedForCuratedGuard()
+
+    assertEquals(listOf(CommunityTag.LOCAL_GOODS), curated.effectiveCommunityTags())
+    assertFalse(curated.acceptsCarolers())
+
+    val userPin =
+      LightDisplay(
+        id = "user_pin_123",
+        ownerId = "real_host_uid",
+        showcaseSeed = false,
+        communityTags =
+          listOf(
+            CommunityTag.PANTRY_STOCKED.wireValue,
+            CommunityTag.CAROLERS_WELCOME.wireValue,
+          ),
+      ).sanitizedForCuratedGuard()
+
+    assertEquals(
+      listOf(CommunityTag.PANTRY_STOCKED, CommunityTag.CAROLERS_WELCOME),
+      userPin.effectiveCommunityTags(),
+    )
+    assertTrue(userPin.acceptsCarolers())
   }
 }

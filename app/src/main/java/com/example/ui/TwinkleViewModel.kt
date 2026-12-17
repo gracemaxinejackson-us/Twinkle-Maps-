@@ -231,6 +231,13 @@ class TwinkleViewModel(
       initialValue = emptySet(),
     )
 
+  val visitedDisplayIds: StateFlow<Set<String>> =
+    preferences.visitedDisplayIds.stateIn(
+      scope = viewModelScope,
+      started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+      initialValue = emptySet(),
+    )
+
   val dismissedInstallBanner: StateFlow<Boolean> =
     preferences.dismissedInstallBanner.stateIn(
       scope = viewModelScope,
@@ -405,8 +412,8 @@ class TwinkleViewModel(
         val carolersOverrides = args[5] as Map<String, Boolean>
 
         val curatedById = LinkedHashMap<String, LightDisplay>()
-        StarterDisplays.showcaseDisplays.forEach { curatedById[it.id] = it }
-        cloudShowcase.forEach { curatedById[it.id] = it }
+        StarterDisplays.showcaseDisplays.forEach { curatedById[it.id] = it.sanitizedForCuratedGuard() }
+        cloudShowcase.forEach { curatedById[it.id] = it.sanitizedForCuratedGuard() }
 
         val userDisplaysById = LinkedHashMap<String, LightDisplay>()
         (pubState as? UiState.Success)?.data.orEmpty().forEach { userDisplaysById[it.id] = it }
@@ -626,26 +633,35 @@ class TwinkleViewModel(
     _selectedTagFilters.value = next
   }
 
+  fun toggleVisitedDisplay(displayId: String, displayTitle: String) {
+    viewModelScope.launch {
+      val nowVisited = preferences.toggleVisitedDisplayId(displayId)
+      _snackbarMessage.value =
+        if (nowVisited) "✓ Marked \"$displayTitle\" as visited!"
+        else "Cleared visited checkmark on \"$displayTitle\"."
+    }
+  }
+
   fun blockDisplay(displayId: String, displayTitle: String) {
     viewModelScope.launch {
       preferences.blockDisplayId(displayId)
       _selectedStopIds.value = _selectedStopIds.value.filterNot { it == displayId }
       if (_selectedDisplayId.value == displayId) _selectedDisplayId.value = null
-      _snackbarMessage.value = "Blocked \"$displayTitle\". You can unblock anytime in My Lights."
+      _snackbarMessage.value = "Hid \"$displayTitle\" from your map. Show again anytime in My Lights."
     }
   }
 
   fun unblockDisplay(displayId: String) {
     viewModelScope.launch {
       preferences.unblockDisplayId(displayId)
-      _snackbarMessage.value = "Listing unblocked."
+      _snackbarMessage.value = "Spot restored to your map."
     }
   }
 
   fun reportDisplay(displayId: String, reason: String, details: String) {
     if (isGuest) {
       _guestPromptReason.value =
-        "Sign in with Google to submit a report to moderators, or tap Block on the listing to hide it immediately."
+        "Sign in with Google to submit a report to moderators, or tap Hide from map to remove it locally."
       return
     }
     viewModelScope.launch {
@@ -817,7 +833,7 @@ class TwinkleViewModel(
           photoPreset = PhotoPreset.CLASSIC.wireValue,
           showLocationPublicly = true,
           approachOptions = listOf(ApproachOption.VIEW_FROM_CAR.wireValue),
-          communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
+          communityTags = emptyList(),
           hostNote = cleanNote.ifBlank { null },
         )
       repository
@@ -868,7 +884,7 @@ class TwinkleViewModel(
         walkThrough = false,
         showLocationPublicly = true,
         approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
-        communityTags = setOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY),
+        communityTags = emptySet(),
         hostNote = pin.note.trim().take(140),
       )
     _selectedCruisePinId.value = null
@@ -883,7 +899,7 @@ class TwinkleViewModel(
         admissionType = AdmissionType.FREE,
         walkThrough = false,
         approachOptions = setOf(ApproachOption.VIEW_FROM_CAR),
-        communityTags = cur.communityTags + CommunityTag.EXTRA_WELCOME_DRIVE_BY,
+        communityTags = cur.communityTags - CommunityTag.EXTRA_WELCOME_DRIVE_BY,
       )
   }
 

@@ -62,51 +62,50 @@
         <img src="./assets/og-preview.jpg" alt="Neighborhood street decorated with glowing Christmas light arches and holiday displays" class="entry-hero-img" />
         <div class="entry-hero-scrim"></div>
         <div class="entry-hero-overlay">
-          <span class="entry-kicker">&#10024; TWINKLEMAP.APP &bull; HOLIDAY LIGHTS</span>
+          <span class="entry-kicker">FAMILY HOLIDAY LIGHTS</span>
           <h1 class="entry-title">TwinkleMap</h1>
-          <p class="entry-hero-tagline">Grab cocoa, hop in the car, and follow the glow.</p>
         </div>
       </div>
 
       <p class="entry-subtitle">
-        Spot twinkling streets, add a glowing house in three quick taps, and cruise an effortless evening loop.
+        Discover neighborhood holiday lights, share your glowing home, and plan effortless evening driving loops.
       </p>
 
       <div class="entry-features">
         <div class="entry-feature-row">
-          <div class="entry-feature-icon" aria-hidden="true">&#128205;</div>
+          <div class="entry-feature-icon" aria-hidden="true">&#10024;</div>
           <div>
-            <strong>3-Tap Pin Drop &amp; Photo</strong>
-            <p class="muted">Tap Drop a pin, nudge it onto the house, snap the lights, and save &mdash; built for passengers &amp; driveways.</p>
-          </div>
-        </div>
-        <div class="entry-feature-row">
-          <div class="entry-feature-icon" aria-hidden="true">&#128309;</div>
-          <div>
-            <strong>Live Blue Dot &amp; Sparkle Alerts</strong>
-            <p class="muted">Your dot glides along the map and chimes gently when you pass within 400 ft of a display.</p>
+            <strong>Browse Lit Neighborhoods</strong>
+            <p class="muted">Filter by synchronized FM music shows, walk-through yards, and open hours.</p>
           </div>
         </div>
         <div class="entry-feature-row">
           <div class="entry-feature-icon" aria-hidden="true">&#128663;</div>
           <div>
-            <strong>Loop Routes &amp; Mandarin Cruises</strong>
-            <p class="muted">One-tap Scott Mill, Loretto, Losco to Shad, Mandarin Rd &amp; County Dock cruises, or loop back to start.</p>
+            <strong>Sequential Route Optimizer</strong>
+            <p class="muted">Tap multiple stops on the map and calculate the shortest driving loop.</p>
+          </div>
+        </div>
+        <div class="entry-feature-row">
+          <div class="entry-feature-icon" aria-hidden="true">&#127968;</div>
+          <div>
+            <strong>Register Your Own Home</strong>
+            <p class="muted">Pin your house on the map, add viewing hours, and toggle lights on tonight.</p>
           </div>
         </div>
       </div>
 
       <div class="entry-actions">
-        <button type="button" class="btn-gold entry-btn" id="entryEnterBtn">
-          &#10024; Enter TwinkleMap
+        <button type="button" class="btn-gold entry-btn" id="entrySignInBtn">
+          Sign in with Google
         </button>
-        <button type="button" class="btn-secondary entry-btn" id="entrySignInBtn">
-          Sign in with Google (Sync Live)
+        <button type="button" class="btn-secondary entry-btn" id="entryEnterBtn">
+          Use as Guest (Browse Map Only)
         </button>
       </div>
 
       <p class="entry-footnote" id="entryFootnote">
-        twinklemap.app &bull; Browse, snap photos &amp; plan routes freely. Sign in with Google to share new pins live with everyone.
+        Guests can browse lights and plan routes. Sign in with Google anytime to add, edit, or review spots.
       </p>
       <div id="entryAuthNotice" class="info-callout hidden"></div>
     </div>
@@ -748,7 +747,7 @@
           <div class="section-header">
             <div>
               <h2>My Lights &amp; Favorites</h2>
-              <p class="muted">Manage listings you dropped, saved favorites, blocked spots, and the tip jar.</p>
+              <p class="muted">Manage listings you dropped, saved favorites, hidden spots, and the tip jar.</p>
             </div>
           </div>
 
@@ -792,7 +791,7 @@
           </div>
 
           <div class="card">
-            <h3>Blocked Listings</h3>
+            <h3>Hidden from Map</h3>
             <div id="blockedContainer" class="stack-list"></div>
           </div>
         </div>
@@ -823,12 +822,14 @@
     <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <div class="modal-card">
         <div class="modal-header">
-          <div>
+          <div class="detail-header-meta">
             <span id="detailCategoryBadge" class="badge"></span>
             <h2 id="detailTitle"></h2>
+            <p id="detailAddressLine" class="detail-address-line muted"></p>
           </div>
           <button class="btn-sm btn-close-red" id="closeDetailModalBtn" aria-label="Close">Close</button>
         </div>
+        <div id="detailTopWorthWrap" class="detail-top-worth-wrap"></div>
         <img id="detailHeroImg" class="detail-hero-img" alt="Holiday display photo" />
         <div id="detailBody" class="modal-body"></div>
       </div>
@@ -867,7 +868,7 @@
           </div>
           <div class="card subtle-card">
             <strong>Live Blue Dot &amp; Near Alerts</strong>
-            <p class="muted">Your blue dot moves as you drive. Tap <strong>&#128205; My dot</strong> to follow you; drag the map anytime to look around. Within ~400 ft of a spot you'll get a sparkle alert.</p>
+            <p class="muted">Your blue dot moves as you drive. Tap <strong>&#128205; My dot</strong> to follow you; drag the map anytime to look around. Within 0.5 mile of a spot you&apos;ll get a sparkle alert.</p>
           </div>
           <div class="card subtle-card">
             <strong>Tell Me What&apos;s Broken</strong>
@@ -939,6 +940,7 @@
 
           <div class="btn-group">
             <button type="button" class="btn-gold" id="submitBugFixBtn">Submit Feedback &#10024;</button>
+            <button type="button" class="btn-danger-outline hidden" id="hideSpotFromFixBtn">Hide from map</button>
           </div>
 
           <div id="recentFixesWrap" class="hidden">

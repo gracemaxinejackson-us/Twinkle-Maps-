@@ -147,6 +147,7 @@ fun TwinkleOsmMap(
   cruiseTrailPoints: List<MapPoint> = emptyList(),
   cruisePins: List<CruisePin> = emptyList(),
   highlightedDisplayIds: Set<String> = emptySet(),
+  visitedDisplayIds: Set<String> = emptySet(),
   onAreaZoneTap: (AreaCheerZone) -> Unit = {},
   onCruisePinTap: (CruisePin) -> Unit = {},
   onMarkerTap: (LightDisplay) -> Unit,
@@ -353,6 +354,7 @@ fun TwinkleOsmMap(
                 showBell = display.showsPinBellFor(currentUserId),
                 isStar = display.activeTonight && tier.isStar,
                 hasLivePulse = display.id in highlightedDisplayIds,
+                isVisited = display.id in visitedDisplayIds,
               )
             setOnMarkerClickListener { _, _ ->
               currentOnMarkerTap(display)
@@ -571,6 +573,7 @@ private fun createFestivePinDrawable(
   showBell: Boolean = false,
   isStar: Boolean = false,
   hasLivePulse: Boolean = false,
+  isVisited: Boolean = false,
 ): BitmapDrawable {
   val density = context.resources.displayMetrics.density
   val baseDp = if (isStar) 46f else if (stopNumber != null) 44f else 38f
@@ -695,6 +698,47 @@ private fun createFestivePinDrawable(
       bellPaint,
     )
     canvas.drawCircle(bx, by + 3.0f * density, 1.1f * density, bellPaint)
+  }
+
+  if (isVisited) {
+    val vx = diameterPx - 8.0f * density
+    val vy = diameterPx - 8.0f * density
+    val vr = 6.8f * density
+    canvas.drawCircle(
+      vx,
+      vy,
+      vr,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF16A34A.toInt()
+        style = Paint.Style.FILL
+      },
+    )
+    canvas.drawCircle(
+      vx,
+      vy,
+      vr,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.4f * density
+      },
+    )
+    val checkPath =
+      Path().apply {
+        moveTo(vx - 3.0f * density, vy + 0.1f * density)
+        lineTo(vx - 0.8f * density, vy + 2.4f * density)
+        lineTo(vx + 3.2f * density, vy - 2.3f * density)
+      }
+    canvas.drawPath(
+      checkPath,
+      Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+        style = Paint.Style.STROKE
+        strokeWidth = 1.8f * density
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+      },
+    )
   }
 
   return BitmapDrawable(context.resources, bitmap)

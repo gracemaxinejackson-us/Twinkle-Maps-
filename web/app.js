@@ -21,6 +21,7 @@ const STORAGE_KEYS = {
   checkIns: "twinkle_web_checkins_v1",
   worthVotes: "twinkle_web_worth_votes_v1",
   worthLocalDeltas: "twinkle_web_worth_deltas_v1",
+  visited: "twinkle_web_visited_v1",
 };
 
 const FILTER_OPTIONS = [
@@ -114,7 +115,7 @@ const NAMED_CRUISES = [
   },
 ];
 
-const NEAR_DISPLAY_RADIUS_METERS = 122; // ~400 ft
+const NEAR_DISPLAY_RADIUS_METERS = 805; // 0.5 mile
 const NEAR_TOAST_COOLDOWN_MS = 20000;
 const EXACT_LOCATION_RADIUS_METERS = 75;
 
@@ -223,6 +224,7 @@ const state = {
   userLocalDisplays: readJson(STORAGE_KEYS.userDisplays, []),
   favorites: new Set(readJson(STORAGE_KEYS.favorites, [])),
   blockedIds: new Set(readJson(STORAGE_KEYS.blocked, [])),
+  visitedIds: new Set(readJson(STORAGE_KEYS.visited, [])),
   cheeredMap: readJson(STORAGE_KEYS.cheers, {}),
   carolersOverrides: readJson(STORAGE_KEYS.carolersOverrides, {}),
   localPhotosByDisplay: readJson(STORAGE_KEYS.photos, {}),
@@ -275,6 +277,7 @@ const state = {
   liveCamRecorder: null,
   liveCamChunks: [],
   enteredApp: false,
+  manualWelcomeView: false,
   firebaseApi: null,
   pendingCloudCheers: {},
   pendingCloudWorth: {},
@@ -306,6 +309,9 @@ const state = {
   navVoiceEnabled: true,
   navLastSpokenStep: -1,
   navArrivedStopIdx: -1,
+  navMinDistToTarget: Infinity,
+  navLastRerouteAt: 0,
+  navRerouting: false,
 };
 
 function photoDataUrlFromBase64(b64) {
@@ -642,6 +648,7 @@ async function processMediaFile(file) {
 
 function enterApp() {
   state.enteredApp = true;
+  state.manualWelcomeView = false;
   document.getElementById("entryPage")?.classList.add("hidden");
   document.getElementById("app")?.classList.remove("hidden");
   if (map) {
@@ -664,6 +671,51 @@ const CHEER_THRESHOLDS = {
   AREA_STAR: 60,
 };
 
+const HOST_OPT_IN_ONLY_TAGS = new Set([
+  "PANTRY_STOCKED",
+  "CAROLERS_WELCOME",
+  "LITTLE_FREE_LIBRARY",
+]);
+
+function isHostOptInOnlyTag(tag) {
+  const upper = String(tag || "").trim().toUpperCase();
+  return HOST_OPT_IN_ONLY_TAGS.has(upper) || upper.startsWith("EXTRA_WELCOME");
+}
+
+function isHostClaimedWithOptIn(display) {
+  return Boolean(display && display.hostClaimed === true && display.hostOptIn === true);
+}
+
+function isCuratedDisplayRecord(display) {
+  if (!display) return false;
+  return Boolean(
+    display.showcaseSeed ||
+      display.ownerId === "community_showcase" ||
+      String(display.id || "").startsWith("showcase_")
+  );
+}
+
+function sanitizeCuratedDisplayTags(display) {
+  if (!display || typeof display !== "object") return display;
+  if (!isCuratedDisplayRecord(display) || isHostClaimedWithOptIn(display)) return display;
+  const rawTags = Array.isArray(display.communityTags) ? display.communityTags : [];
+  const filteredTags = rawTags.filter((t) => !isHostOptInOnlyTag(t));
+  const rawApproaches = Array.isArray(display.approachOptions) ? display.approachOptions : [];
+  const filteredApproaches = rawApproaches.filter((a) => a !== "ACCEPTING_CAROLERS");
+  const changed =
+    filteredTags.length !== rawTags.length ||
+    filteredApproaches.length !== rawApproaches.length ||
+    display.carolersOverride === true;
+  if (!changed) return display;
+  const next = {
+    ...display,
+    communityTags: filteredTags,
+    approachOptions: filteredApproaches,
+  };
+  if (next.carolersOverride === true) delete next.carolersOverride;
+  return next;
+}
+
 const liveChannel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("twinklemap_live_v1") : null;
 
 function effectiveCarolersOverride(d) {
@@ -674,7 +726,11 @@ function effectiveCarolersOverride(d) {
 }
 
 function effectiveApproachOptions(d) {
-  const base = [...(d.approachOptions || [])];
+  const raw = Array.isArray(d.approachOptions) ? d.approachOptions : [];
+  const base =
+    isCuratedDisplayRecord(d) && !isHostClaimedWithOptIn(d)
+      ? raw.filter((a) => a !== "ACCEPTING_CAROLERS")
+      : [...raw];
   const ov = effectiveCarolersOverride(d);
   if (ov === true && !base.includes("ACCEPTING_CAROLERS")) base.push("ACCEPTING_CAROLERS");
   if (ov === false) return base.filter((x) => x !== "ACCEPTING_CAROLERS");
@@ -682,7 +738,11 @@ function effectiveApproachOptions(d) {
 }
 
 function effectiveCommunityTags(d) {
-  const base = [...(d.communityTags || [])];
+  const raw = Array.isArray(d.communityTags) ? d.communityTags : [];
+  const base =
+    isCuratedDisplayRecord(d) && !isHostClaimedWithOptIn(d)
+      ? raw.filter((t) => !isHostOptInOnlyTag(t))
+      : [...raw];
   const ov = effectiveCarolersOverride(d);
   if (ov === false) return base.filter((x) => x !== "CAROLERS_WELCOME");
   return base;
@@ -691,6 +751,7 @@ function effectiveCommunityTags(d) {
 function acceptsCarolers(d) {
   const ov = effectiveCarolersOverride(d);
   if (ov !== null) return ov;
+  if (isCuratedDisplayRecord(d) && !isHostClaimedWithOptIn(d)) return false;
   return effectiveApproachOptions(d).includes("ACCEPTING_CAROLERS") || effectiveCommunityTags(d).includes("CAROLERS_WELCOME");
 }
 
@@ -706,7 +767,7 @@ function showsCarolersBadge(d, uid = viewerUid()) {
   if (!isLocationPublic(d, uid)) return false;
   if (d.listingCategory === "DRIVE_BY_CHEER") return false;
   if (effectiveCarolersOverride(d) === false) return false;
-  return acceptsCarolers(d) || isPublicWalkThroughForCarolers(d);
+  return acceptsCarolers(d);
 }
 
 function showsPinBell(d, uid = viewerUid()) {
@@ -960,13 +1021,13 @@ function allDisplays() {
   const today = todayYmd();
   const byId = new Map();
   // 1. Bundled STARTER_DISPLAYS as offline / first-load fallback
-  STARTER_DISPLAYS.forEach((d) => byId.set(d.id, d));
-  // 2. Local unsynced user/host pins
+  STARTER_DISPLAYS.forEach((d) => byId.set(d.id, sanitizeCuratedDisplayTags(d)));
+  // 2. Local unsynced user/host pins (preserved untouched)
   state.userLocalDisplays.forEach((d) => byId.set(d.id, d));
   // 3. Firestore showcase_displays (curated, live-editable; wins over bundled STARTER_DISPLAYS)
-  state.cloudShowcaseDisplays.forEach((d) => byId.set(d.id, d));
-  // 4. Firestore user/host displays (wins over local pins)
-  state.cloudDisplays.forEach((d) => byId.set(d.id, d));
+  state.cloudShowcaseDisplays.forEach((d) => byId.set(d.id, sanitizeCuratedDisplayTags(d)));
+  // 4. Firestore user/host displays (wins over local pins; never strips real user pins)
+  state.cloudDisplays.forEach((d) => byId.set(d.id, isCuratedDisplayRecord(d) ? sanitizeCuratedDisplayTags(d) : d));
   return Array.from(byId.values()).filter((d) => {
     if (state.blockedIds.has(d.id)) return false;
     if (d.visibility === "PRIVATE" && d.ownerId !== viewerUid()) return false;
@@ -1506,6 +1567,8 @@ function renderMapOverlays() {
     const litInfo = getLiveCheckInStatus(d);
     const isReportedUnlit = litInfo.status === "unlit";
     const isLitDot = litInfo.status === "lit" ? `<span class="twinkle-pin-lit-dot" title="${escapeHtml(litInfo.text)}"></span>` : "";
+    const isVisitedPin = state.visitedIds.has(d.id);
+    const visitedBadge = isVisitedPin ? `<span class="twinkle-pin-visited-check" title="Already visited">&#10003;</span>` : "";
     const unlitCls = isReportedUnlit ? "twinkle-pin-unlit" : "";
     const isPulsing = state.livePulseIds.has(d.id);
 
@@ -1524,7 +1587,7 @@ function renderMapOverlays() {
       const evSymbol = isFreeEvent ? "&#127876;" : "&#127903;";
       icon = L.divIcon({
         className: "",
-        html: `<div class="twinkle-event-pin ${isStarSpot ? "twinkle-event-star" : ""} ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};width:${evSz}px;height:${evSz}px;">${evSymbol}${isLitDot}</div>`,
+        html: `<div class="twinkle-event-pin ${isStarSpot ? "twinkle-event-star" : ""} ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};width:${evSz}px;height:${evSz}px;">${evSymbol}${isLitDot}${visitedBadge}</div>`,
         iconSize: [evSz, evSz],
         iconAnchor: [evSz / 2, evSz / 2],
       });
@@ -1539,6 +1602,7 @@ function renderMapOverlays() {
           </svg>
           ${innerText ? `<span class="twinkle-star-label">${innerText}</span>` : ""}
           ${isLitDot}
+          ${visitedBadge}
         </div>`,
         iconSize: [starSz, starSz],
         iconAnchor: [starSz / 2, starSz / 2],
@@ -1549,7 +1613,7 @@ function renderMapOverlays() {
       const textCol = stopNum ? "#1e1400" : "#ffffff";
       icon = L.divIcon({
         className: "",
-        html: `<div class="twinkle-pin ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};color:${textCol};width:${sz}px;height:${sz}px;position:relative;">${label}${isLitDot}</div>`,
+        html: `<div class="twinkle-pin ${unlitCls} ${isPulsing ? "live-pulse" : ""}" style="background:${bg};color:${textCol};width:${sz}px;height:${sz}px;position:relative;">${label}${isLitDot}${visitedBadge}</div>`,
         iconSize: [sz, sz],
         iconAnchor: [sz / 2, sz / 2],
       });
@@ -1843,7 +1907,7 @@ async function saveEasyPinHouse() {
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: false,
     openChristmasDay: false,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showLocationPublicly: true,
     carolersOverride: false, // Always OFF unless homeowner turns it on
     admissionType: "FREE",
@@ -2019,6 +2083,7 @@ function renderDisplaysList() {
             <div>
               <div class="badges-row">
                 <span class="badge ${cat.cls}">${escapeHtml(cat.text)}</span>
+                ${state.visitedIds.has(d.id) ? `<span class="badge badge-green">&#10003; Visited</span>` : ""}
                 ${isEvent ? `<span class="badge badge-green">&#128197; Event</span>` : ""}
                 ${litInfo.status !== "unverified" ? `<span class="badge ${litInfo.badgeCls}">${litInfo.status === "lit" ? "&#128161;" : "&#127761;"} ${escapeHtml(litInfo.shortText)}</span>` : ""}
                 ${worthCount >= 5 ? `<span class="badge badge-star">&#9733; Top Pick</span>` : tier.id !== "BASE" ? `<span class="badge ${tier.badgeCls}">${escapeHtml(tier.label)}</span>` : ""}
@@ -2386,20 +2451,23 @@ function renderSavedTab() {
   blockedEl.innerHTML = blockedArr.length
     ? blockedArr
         .map(
-          (id) => `
+          (id) => {
+            const match = allDisplays().find((x) => x.id === id);
+            return `
         <div class="card card-header">
-          <span>Hidden listing (${escapeHtml(id)})</span>
-          <button class="btn-sm btn-secondary" data-unblock="${escapeHtml(id)}">Unblock</button>
-        </div>`
+          <span>${escapeHtml(match?.title || `Hidden spot (${id})`)}</span>
+          <button class="btn-sm btn-secondary" data-unblock="${escapeHtml(id)}">Show on map</button>
+        </div>`;
+          }
         )
         .join("")
-    : `<p class="muted">No blocked listings.</p>`;
+    : `<p class="muted">No hidden spots.</p>`;
   blockedEl.querySelectorAll("[data-unblock]").forEach((b) =>
     b.addEventListener("click", () => {
       state.blockedIds.delete(b.dataset.unblock);
       writeJson(STORAGE_KEYS.blocked, Array.from(state.blockedIds));
       renderAll();
-      showToast("Listing unblocked.");
+      showToast("Spot restored to your map.");
     })
   );
 }
@@ -2775,6 +2843,10 @@ function openDetailModal(id) {
   document.getElementById("detailCategoryBadge").className = `badge ${cat.cls}`;
   document.getElementById("detailCategoryBadge").textContent = cat.text;
   document.getElementById("detailTitle").textContent = d.title;
+  const addressLineEl = document.getElementById("detailAddressLine");
+  if (addressLineEl) {
+    addressLineEl.textContent = `${d.neighborhood ? `${d.neighborhood} • ` : ""}${isPublic ? d.addressLabel : "Address hidden by host"}`;
+  }
 
   const imgEl = document.getElementById("detailHeroImg");
   const fallbackSrc = getFallbackAssetForDisplay(d);
@@ -2802,6 +2874,7 @@ function openDetailModal(id) {
   const tier = getCheerTier(cheers);
   const worthCount = effectiveWorthCount(d);
   const worthVoted = hasUserWorthVoted(d.id);
+  const isVisited = state.visitedIds.has(d.id);
   const litInfo = getLiveCheckInStatus(d);
   const votedLitToday = hasUserCheckInToday(d.id, "lit");
   const votedUnlitToday = hasUserCheckInToday(d.id, "unlit");
@@ -2821,6 +2894,14 @@ function openDetailModal(id) {
   const sizeBadge = displaySizeBadge(d.displaySize);
   const streetViewUrl = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(d.latitude + "," + d.longitude)}`;
   const shareDisplayUrl = `${APP_PUBLIC_URL}/?display=${encodeURIComponent(d.id)}`;
+
+  const topWorthWrapEl = document.getElementById("detailTopWorthWrap");
+  if (topWorthWrapEl) {
+    topWorthWrapEl.innerHTML = `
+      <button type="button" class="btn-worth detail-worth-top-btn ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
+        &#128663; Worth the Drive (${worthCount})
+      </button>`;
+  }
 
   document.getElementById("detailBody").innerHTML = `
     <div class="checkin-box">
@@ -2942,12 +3023,8 @@ function openDetailModal(id) {
           ? `<div class="caroler-toggle-card">
               <div class="caroler-toggle-row">
                 <div>
-                  <strong>${carolingNow ? "&#128276; Accepting Carolers" : "&#128694; Open Walk-Through • Accepting Carolers"}</strong>
-                  <div class="muted">${
-                    carolingNow
-                      ? "Host opted in • Park &amp; walk friendly (groups with an adult, please)."
-                      : "Public walk-through display • Park &amp; walk friendly (groups with an adult, please)."
-                  }</div>
+                  <strong>&#128276; Accepting Carolers</strong>
+                  <div class="muted">Host opted in • Park &amp; walk friendly (groups with an adult, please).</div>
                 </div>
               </div>
             </div>`
@@ -2956,18 +3033,22 @@ function openDetailModal(id) {
 
     ${tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
 
+    <div class="detail-primary-actions-row">
+      ${
+        isPublic
+          ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate</button>`
+          : `<button type="button" class="btn-secondary" id="modalNavigateBtn" disabled title="Address hidden by host">&#129517; Navigate</button>`
+      }
+      <button type="button" class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
+    </div>
+
     <div class="btn-group">
-      ${isPublic ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate Here</button>` : ""}
-      <button type="button" class="btn-worth ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
-        &#128663; Worth the Drive (${worthCount})
-      </button>
       <button class="btn-secondary" id="modalCheerBtn" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">${tier.isStar ? `&#9733; Cheer (${cheers})` : `Cheer (${cheers})`}</button>
-      <button class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
       ${isPublic ? `<button type="button" class="btn-secondary" id="modalMovePinBtn">&#128205; ${!d.showcaseSeed && d.ownerId === uid ? "Move Pin" : "Suggest Pin Move"}</button>` : ""}
       ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${streetViewUrl}">Street View</a>` : ""}
       <button class="btn-secondary" id="modalShareStopBtn">Share Link</button>
       <button class="btn-secondary" id="modalReportBtn">&#128736; Fix / Feedback</button>
-      <button class="btn-danger-outline" id="modalBlockBtn">Block</button>
+      <button class="btn-secondary ${isVisited ? "btn-visited-active" : ""}" id="modalVisitedBtn" aria-pressed="${isVisited ? "true" : "false"}">${isVisited ? "&#10003; Visited" : "&#10003; Already Visited"}</button>
       <button class="btn-close-red" id="modalBottomCloseBtn">Close</button>
     </div>`;
 
@@ -3032,13 +3113,17 @@ function openDetailModal(id) {
     showToast(`Copied ${shareDisplayUrl}`);
   });
   document.getElementById("modalReportBtn").addEventListener("click", () => reportDisplay(d));
-  document.getElementById("modalBlockBtn").addEventListener("click", () => {
-    state.blockedIds.add(d.id);
-    writeJson(STORAGE_KEYS.blocked, Array.from(state.blockedIds));
-    state.selectedStopIds = state.selectedStopIds.filter((x) => x !== d.id);
-    closeDetailModal();
+  document.getElementById("modalVisitedBtn")?.addEventListener("click", () => {
+    if (state.visitedIds.has(d.id)) {
+      state.visitedIds.delete(d.id);
+      showToast(`Cleared visited checkmark on "${d.title}".`);
+    } else {
+      state.visitedIds.add(d.id);
+      showToast(`✓ Marked "${d.title}" as visited!`);
+    }
+    writeJson(STORAGE_KEYS.visited, Array.from(state.visitedIds));
     renderAll();
-    showToast(`Blocked "${d.title}". Unblock anytime in My Lights.`);
+    openDetailModal(d.id);
   });
   document.getElementById("modalBottomCloseBtn").addEventListener("click", closeDetailModal);
 
@@ -3606,11 +3691,11 @@ function attachShowcaseSnapshotStream(db, fsMod) {
     (snap) => {
       const docs = snap.docs.map((docSnap) => {
         const data = docSnap.data();
-        return {
+        return sanitizeCuratedDisplayTags({
           ...data,
           id: docSnap.id,
           showcaseSeed: data.showcaseSeed !== false,
-        };
+        });
       });
       const changedIds = [];
       let addedTitle = null;
@@ -3948,7 +4033,7 @@ async function initOptionalFirebase() {
           "startDate", "endDate", "hoursText", "isFree", "eventUrl",
           "showLocationPublicly", "approachOptions", "openChristmasEve",
           "openChristmasDay", "communityTags", "hostNote", "carolersOverride",
-          "showcaseSeed"
+          "hostClaimed", "hostOptIn", "showcaseSeed"
         ];
         const dedupedMap = new Map();
         for (const raw of items) {
@@ -3971,6 +4056,18 @@ async function initOptionalFirebase() {
           }
           if (clean.carolersOverride !== true && clean.carolersOverride !== false) {
             delete clean.carolersOverride;
+          }
+          const explicitlyHostOptedIn = clean.hostClaimed === true && clean.hostOptIn === true;
+          if (!explicitlyHostOptedIn) {
+            clean.communityTags = Array.isArray(clean.communityTags)
+              ? clean.communityTags.filter((t) => !isHostOptInOnlyTag(t))
+              : [];
+            if (Array.isArray(clean.approachOptions)) {
+              clean.approachOptions = clean.approachOptions.filter((a) => a !== "ACCEPTING_CAROLERS");
+            }
+            if (clean.carolersOverride === true) {
+              delete clean.carolersOverride;
+            }
           }
           dedupedMap.set(id, clean);
         }
@@ -4010,6 +4107,9 @@ async function initOptionalFirebase() {
       state.user = user || null;
       document.getElementById("authBtnLabel").textContent = user ? (user.displayName?.split(" ")[0] || "Account") : "Google Sign-In";
       if (user) {
+        if (!state.enteredApp && !state.manualWelcomeView) {
+          enterApp();
+        }
         attachShowcaseSnapshotStream(db, fsMod);
         attachPublicSnapshotStream(db, fsMod);
         syncPendingLocalDisplays();
@@ -4289,6 +4389,7 @@ function setBugFixMode(mode) {
   document.getElementById("bugModeServiceBtn")?.classList.toggle("active", isService);
   document.getElementById("bugLocationTargetBox")?.classList.toggle("hidden", isService);
   document.getElementById("bugPinNudgeBox")?.classList.toggle("hidden", isService);
+  document.getElementById("hideSpotFromFixBtn")?.classList.toggle("hidden", isService);
   const ctxEl = document.getElementById("bugContextPreview");
   if (ctxEl) {
     ctxEl.textContent = `App context attached: ${serviceDiagnosticTag()}`;
@@ -4768,6 +4869,50 @@ async function fetchOsrmRoute(originPt, destPt, stopTitle) {
   }
 }
 
+function minDistanceToPolylineMeters(pt, coords) {
+  if (!pt || !Array.isArray(coords) || !coords.length) return Infinity;
+  if (coords.length === 1) return distanceMeters(pt.lat, pt.lng, coords[0][0], coords[0][1]);
+  const cosLat = Math.cos((pt.lat * Math.PI) / 180) || 1;
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = 111320 * cosLat;
+  const px = pt.lng * metersPerDegLng;
+  const py = pt.lat * metersPerDegLat;
+  let minDistSq = Infinity;
+  for (let i = 0; i < coords.length - 1; i++) {
+    const ax = coords[i][1] * metersPerDegLng;
+    const ay = coords[i][0] * metersPerDegLat;
+    const bx = coords[i + 1][1] * metersPerDegLng;
+    const by = coords[i + 1][0] * metersPerDegLat;
+    const dx = bx - ax;
+    const dy = by - ay;
+    const lenSq = dx * dx + dy * dy;
+    let t = lenSq > 0 ? ((px - ax) * dx + (py - ay) * dy) / lenSq : 0;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const projX = ax + t * dx;
+    const projY = ay + t * dy;
+    const dSq = (px - projX) ** 2 + (py - projY) ** 2;
+    if (dSq < minDistSq) minDistSq = dSq;
+  }
+  return Math.sqrt(minDistSq);
+}
+
+function initialNavStepIndex(steps, originPt) {
+  if (!Array.isArray(steps) || !steps.length) return 0;
+  let idx = steps.length > 1 ? 1 : 0;
+  if (originPt) {
+    while (idx < steps.length - 1) {
+      const s = steps[idx];
+      if (s && s.lat && s.lng && distanceMeters(originPt.lat, originPt.lng, s.lat, s.lng) <= 25) {
+        idx++;
+      } else {
+        break;
+      }
+    }
+  }
+  return idx;
+}
+
 function renderNavPolyline() {
   if (!navRouteLayer || !window.L) return;
   navRouteLayer.clearLayers();
@@ -4833,6 +4978,32 @@ function updateNavHud(posPt = state.currentLocation) {
   }
 }
 
+async function rerouteCurrentNavLegFrom(pt) {
+  const stop = state.navStops[state.navStopIdx];
+  if (!state.navActive || !stop || !pt || state.navRerouting) return;
+  state.navRerouting = true;
+  state.navLastRerouteAt = Date.now();
+  try {
+    const destPt = { lat: stop.latitude, lng: stop.longitude };
+    const osrm = await fetchOsrmRoute(pt, destPt, stop.title);
+    if (!state.navActive || state.navStops[state.navStopIdx]?.id !== stop.id || !osrm) return;
+    state.navPolylineCoords = osrm.polyline;
+    state.navSteps = osrm.steps;
+    state.navStepIdx = initialNavStepIndex(osrm.steps, pt);
+    const activeStep = state.navSteps[state.navStepIdx];
+    state.navMinDistToTarget =
+      activeStep && activeStep.lat && activeStep.lng
+        ? distanceMeters(pt.lat, pt.lng, activeStep.lat, activeStep.lng)
+        : Infinity;
+    state.navLastSpokenStep = state.navStepIdx;
+    renderNavPolyline();
+    updateNavHud(pt);
+    if (activeStep) speakNavCue(activeStep.instruction);
+  } finally {
+    state.navRerouting = false;
+  }
+}
+
 async function routeCurrentNavLeg() {
   const stop = state.navStops[state.navStopIdx];
   if (!stop) {
@@ -4844,18 +5015,24 @@ async function routeCurrentNavLeg() {
   state.navPolylineCoords = [];
   state.navLastSpokenStep = -1;
   state.navArrivedStopIdx = -1;
+  state.navMinDistToTarget = Infinity;
+  state.navLastRerouteAt = 0;
+  state.navRerouting = false;
   renderNavPolyline();
   updateNavHud();
 
   const originPt = state.currentLocation || (map ? { lat: map.getCenter().lat, lng: map.getCenter().lng } : null);
   const destPt = { lat: stop.latitude, lng: stop.longitude };
+  let hadOsrmSteps = false;
 
   if (originPt) {
     const osrm = await fetchOsrmRoute(originPt, destPt, stop.title);
     if (!state.navActive || state.navStops[state.navStopIdx]?.id !== stop.id) return;
     if (osrm) {
+      hadOsrmSteps = true;
       state.navPolylineCoords = osrm.polyline;
       state.navSteps = osrm.steps;
+      state.navStepIdx = initialNavStepIndex(osrm.steps, originPt);
     } else {
       const dir = bearingCompass(originPt.lat, originPt.lng, destPt.lat, destPt.lng);
       state.navPolylineCoords = [
@@ -4868,9 +5045,14 @@ async function routeCurrentNavLeg() {
           instruction: `Head ${dir.label} toward ${stop.title}`,
           lat: destPt.lat,
           lng: destPt.lng,
-          meters: haversineMiles(originPt.lat, originPt.lng, destPt.lat, destPt.lng) * 1609.344,
+          meters: distanceMeters(originPt.lat, originPt.lng, destPt.lat, destPt.lng),
         },
       ];
+      state.navStepIdx = 0;
+    }
+    const targetStep = state.navSteps[state.navStepIdx];
+    if (targetStep && targetStep.lat && targetStep.lng) {
+      state.navMinDistToTarget = distanceMeters(originPt.lat, originPt.lng, targetStep.lat, targetStep.lng);
     }
     renderNavPolyline();
     if (map && state.followMyDot && Date.now() > (state.userMapBrowsingUntil || 0)) {
@@ -4891,9 +5073,16 @@ async function routeCurrentNavLeg() {
   }
 
   updateNavHud();
-  if (state.navSteps[0]) {
-    state.navLastSpokenStep = 0;
-    speakNavCue(state.navSteps[0].instruction);
+  const activeStep = state.navSteps[state.navStepIdx];
+  if (activeStep) {
+    state.navLastSpokenStep = state.navStepIdx;
+    if (hadOsrmSteps && state.navStepIdx === 1 && state.navSteps[0] && originPt) {
+      const dMeters = distanceMeters(originPt.lat, originPt.lng, activeStep.lat, activeStep.lng);
+      const distCue = dMeters >= 55 ? `, then ${formatNavDistance(dMeters).toLowerCase()}, ` : ", then ";
+      speakNavCue(`${state.navSteps[0].instruction}${distCue}${activeStep.instruction}`);
+    } else {
+      speakNavCue(activeStep.instruction);
+    }
   }
 }
 
@@ -4944,11 +5133,11 @@ async function startInAppNavigation(rawStops, opts = {}) {
 }
 
 function updateNavProgress(pt) {
-  if (!state.navActive) return;
+  if (!state.navActive || !pt) return;
   const stop = state.navStops[state.navStopIdx];
   if (!stop) return;
 
-  const distToStopMeters = haversineMiles(pt.lat, pt.lng, stop.latitude, stop.longitude) * 1609.344;
+  const distToStopMeters = distanceMeters(pt.lat, pt.lng, stop.latitude, stop.longitude);
   if (distToStopMeters <= 55 && state.navArrivedStopIdx !== state.navStopIdx) {
     state.navArrivedStopIdx = state.navStopIdx;
     const radioSpeech = stop.radioFrequency ? `. Tune radio to ${stop.radioFrequency}` : "";
@@ -4959,12 +5148,29 @@ function updateNavProgress(pt) {
   }
 
   if (state.navSteps.length > 1 && state.navStepIdx < state.navSteps.length - 1) {
-    const currStep = state.navSteps[state.navStepIdx];
-    const nextStep = state.navSteps[state.navStepIdx + 1];
-    if (nextStep && nextStep.lat && nextStep.lng) {
-      const distToNextMeters = haversineMiles(pt.lat, pt.lng, nextStep.lat, nextStep.lng) * 1609.344;
-      if (distToNextMeters <= 38 || (currStep.lat && currStep.lng && haversineMiles(pt.lat, pt.lng, currStep.lat, currStep.lng) * 1609.344 <= 28 && state.navStepIdx === 0)) {
+    while (state.navStepIdx < state.navSteps.length - 1) {
+      const targetStep = state.navSteps[state.navStepIdx];
+      const nextStep = state.navSteps[state.navStepIdx + 1];
+      if (!targetStep || !targetStep.lat || !targetStep.lng) {
         state.navStepIdx++;
+        state.navMinDistToTarget = Infinity;
+        continue;
+      }
+      const distToTarget = distanceMeters(pt.lat, pt.lng, targetStep.lat, targetStep.lng);
+      state.navMinDistToTarget = Math.min(state.navMinDistToTarget, distToTarget);
+      const passedTarget =
+        distToTarget <= 40 ||
+        (state.navMinDistToTarget <= 95 && distToTarget > state.navMinDistToTarget + 35) ||
+        (nextStep && nextStep.lat && nextStep.lng && distanceMeters(pt.lat, pt.lng, nextStep.lat, nextStep.lng) <= 45);
+      if (passedTarget) {
+        state.navStepIdx++;
+        const nextTarget = state.navSteps[state.navStepIdx];
+        state.navMinDistToTarget =
+          nextTarget && nextTarget.lat && nextTarget.lng
+            ? distanceMeters(pt.lat, pt.lng, nextTarget.lat, nextTarget.lng)
+            : Infinity;
+      } else {
+        break;
       }
     }
   }
@@ -4972,6 +5178,15 @@ function updateNavProgress(pt) {
   if (state.navStepIdx !== state.navLastSpokenStep && state.navSteps[state.navStepIdx]) {
     state.navLastSpokenStep = state.navStepIdx;
     speakNavCue(state.navSteps[state.navStepIdx].instruction);
+  }
+
+  if (
+    state.navPolylineCoords.length >= 2 &&
+    !state.navRerouting &&
+    Date.now() - state.navLastRerouteAt > 15000 &&
+    minDistanceToPolylineMeters(pt, state.navPolylineCoords) > 160
+  ) {
+    rerouteCurrentNavLegFrom(pt);
   }
 
   updateNavHud(pt);
@@ -4997,6 +5212,9 @@ function stopInAppNavigation() {
   state.navPolylineCoords = [];
   state.navLastSpokenStep = -1;
   state.navArrivedStopIdx = -1;
+  state.navMinDistToTarget = Infinity;
+  state.navLastRerouteAt = 0;
+  state.navRerouting = false;
   navRouteLayer?.clearLayers();
   try {
     window.speechSynthesis?.cancel();
@@ -5018,7 +5236,7 @@ function wireEvents() {
     const noticeEl = document.getElementById("entryAuthNotice");
     if (!state.cloudEnabled || !state.firebaseApi) {
       if (noticeEl) {
-        noticeEl.textContent = "Google Sign-In activates once Firebase Web config is added. Tap \"Enter TwinkleMap\" above to explore & drop pins right away!";
+        noticeEl.textContent = "Google Sign-In activates once Firebase Web config is added. Tap \"Use as Guest (Browse Map Only)\" below to explore & drop pins right away!";
         noticeEl.classList.remove("hidden");
       }
       return;
@@ -5042,6 +5260,7 @@ function wireEvents() {
   });
   document.getElementById("helpShowWelcomeBtn")?.addEventListener("click", () => {
     closeHelpModal();
+    state.manualWelcomeView = true;
     showEntryPage();
   });
   document.getElementById("helpShareLinkBtn")?.addEventListener("click", async () => {
@@ -5095,6 +5314,17 @@ function wireEvents() {
     updateBugFixCoordSummary();
   });
   document.getElementById("submitBugFixBtn")?.addEventListener("click", submitBugFixFeedback);
+  document.getElementById("hideSpotFromFixBtn")?.addEventListener("click", () => {
+    const targetId = document.getElementById("bugTargetSelect")?.value || state.bugTargetDisplayId;
+    const disp = allDisplays().find((x) => x.id === targetId);
+    if (!disp) return;
+    state.blockedIds.add(disp.id);
+    writeJson(STORAGE_KEYS.blocked, Array.from(state.blockedIds));
+    state.selectedStopIds = state.selectedStopIds.filter((x) => x !== disp.id);
+    closeBugFixModal();
+    renderAll();
+    showToast(`Hid "${disp.title}" from your map. Show again anytime in My Lights.`);
+  });
   document.getElementById("adminSeedShowcaseBtn")?.addEventListener("click", importStarterDisplaysToShowcase);
   document.getElementById("adminImportJsonBtn")?.addEventListener("click", importJsonBatchToShowcase);
 

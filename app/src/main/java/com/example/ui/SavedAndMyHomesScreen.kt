@@ -527,7 +527,7 @@ fun SavedAndMyHomesScreen(
         item {
           Spacer(modifier = Modifier.height(6.dp))
           Text(
-            text = "Blocked Listings (${blockedIds.size})",
+            text = "Hidden from Map (${blockedIds.size})",
             style = MaterialTheme.typography.titleMedium,
           )
         }
@@ -556,7 +556,7 @@ fun SavedAndMyHomesScreen(
               ) {
                 Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Unblock")
+                Text("Show on Map")
               }
             }
           }

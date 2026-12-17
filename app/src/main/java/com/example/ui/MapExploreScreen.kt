@@ -136,6 +136,7 @@ fun MapExploreScreen(
   val selectedTagFilters by viewModel.selectedTagFilters.collectAsStateWithLifecycle()
   val dismissedInstallBanner by viewModel.dismissedInstallBanner.collectAsStateWithLifecycle()
   val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+  val visitedDisplayIds by viewModel.visitedDisplayIds.collectAsStateWithLifecycle()
   val selectedDisplayId by viewModel.selectedDisplayId.collectAsStateWithLifecycle()
   val selectedDisplayPhotos by viewModel.selectedDisplayPhotos.collectAsStateWithLifecycle()
   val isUploadingPhoto by viewModel.isUploadingPhoto.collectAsStateWithLifecycle()
@@ -335,6 +336,7 @@ fun MapExploreScreen(
         isUploadingPhoto = isUploadingPhoto,
         routeOrderNumber = orderedStopIndexMap[selectedDisplay.id],
         isFavorite = selectedDisplay.id in favoriteIds,
+        isVisited = selectedDisplay.id in visitedDisplayIds,
         onToggleCarolers = { accepting ->
           viewModel.toggleAcceptingCarolers(selectedDisplay, accepting)
         },
@@ -365,6 +367,7 @@ fun MapExploreScreen(
         onToggleRoute = { viewModel.toggleStopInRoute(selectedDisplay.id) },
         onToggleFavorite = { viewModel.toggleFavorite(selectedDisplay.id) },
         onCheer = { viewModel.cheerDisplay(selectedDisplay) },
+        onToggleVisited = { viewModel.toggleVisitedDisplay(selectedDisplay.id, selectedDisplay.title) },
         onReport = { reason, details ->
           viewModel.reportDisplay(selectedDisplay.id, reason, details)
         },
@@ -528,6 +531,7 @@ fun MapExploreScreen(
                   display = display,
                   routeOrderNumber = orderedStopIndexMap[display.id],
                   isFavorite = display.id in favoriteIds,
+                  isVisited = display.id in visitedDisplayIds,
                   currentUserId = viewModel.currentUserId,
                   onCardClick = {
                     focusStopOnMap(display)
@@ -536,6 +540,7 @@ fun MapExploreScreen(
                   onToggleRoute = { viewModel.toggleStopInRoute(display.id) },
                   onToggleFavorite = { viewModel.toggleFavorite(display.id) },
                   onCheer = { viewModel.cheerDisplay(display) },
+                  onToggleVisited = { viewModel.toggleVisitedDisplay(display.id, display.title) },
                   onReport = { reason, details ->
                     viewModel.reportDisplay(display.id, reason, details)
                   },
@@ -610,6 +615,7 @@ fun MapExploreScreen(
           cruiseTrailPoints = cruiseTrailPoints,
           cruisePins = cruisePins,
           highlightedDisplayIds = liveUpdatedDisplayIds,
+          visitedDisplayIds = visitedDisplayIds,
           onAreaZoneTap = { zone ->
             issueCameraFocus(MapPoint(zone.latitude, zone.longitude), 12.8)
             viewModel.onAreaZoneTapped(zone)
@@ -712,6 +718,7 @@ fun MapExploreScreen(
                 display = display,
                 routeOrderNumber = orderedStopIndexMap[display.id],
                 isFavorite = display.id in favoriteIds,
+                isVisited = display.id in visitedDisplayIds,
                 currentUserId = viewModel.currentUserId,
                 onCardClick = {
                   focusStopOnMap(display)
@@ -720,6 +727,7 @@ fun MapExploreScreen(
                 onToggleRoute = { viewModel.toggleStopInRoute(display.id) },
                 onToggleFavorite = { viewModel.toggleFavorite(display.id) },
                 onCheer = { viewModel.cheerDisplay(display) },
+                onToggleVisited = { viewModel.toggleVisitedDisplay(display.id, display.title) },
                 onReport = { reason, details ->
                   viewModel.reportDisplay(display.id, reason, details)
                 },
@@ -741,6 +749,7 @@ fun MapExploreScreen(
           cruiseTrailPoints = cruiseTrailPoints,
           cruisePins = cruisePins,
           highlightedDisplayIds = liveUpdatedDisplayIds,
+          visitedDisplayIds = visitedDisplayIds,
           onAreaZoneTap = { zone ->
             issueCameraFocus(MapPoint(zone.latitude, zone.longitude), 12.8)
             viewModel.onAreaZoneTapped(zone)

@@ -234,7 +234,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -336,7 +336,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -369,7 +369,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -438,7 +438,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -471,7 +471,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -537,7 +537,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["PANTRY_STOCKED"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -570,7 +570,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -603,7 +603,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["LITTLE_FREE_LIBRARY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -636,7 +636,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1277,7 +1277,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1578,7 +1578,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -1712,7 +1712,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2050,7 +2050,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2186,7 +2186,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2321,7 +2321,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2354,7 +2354,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2388,7 +2388,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY", "PANTRY_STOCKED"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2458,7 +2458,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2524,7 +2524,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2689,7 +2689,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2722,7 +2722,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2755,7 +2755,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2788,7 +2788,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2821,7 +2821,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2854,7 +2854,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2887,7 +2887,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2923,7 +2923,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR", "PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2956,7 +2956,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -2989,7 +2989,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3022,7 +3022,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3055,7 +3055,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3088,7 +3088,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3121,7 +3121,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3154,7 +3154,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3187,7 +3187,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3220,7 +3220,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3253,7 +3253,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -3286,7 +3286,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4569,7 +4569,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4801,7 +4801,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4868,7 +4868,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -4969,7 +4969,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5036,7 +5036,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5171,7 +5171,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5205,7 +5205,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5338,7 +5338,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5537,7 +5537,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5773,7 +5773,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -5906,7 +5906,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6174,7 +6174,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["PARK_AND_WALK"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {
@@ -6673,7 +6673,7 @@ export const STARTER_DISPLAYS = [
     approachOptions: ["VIEW_FROM_CAR"],
     openChristmasEve: true,
     openChristmasDay: true,
-    communityTags: ["EXTRA_WELCOME_DRIVE_BY"],
+    communityTags: [],
     showcaseSeed: true
   },
   {

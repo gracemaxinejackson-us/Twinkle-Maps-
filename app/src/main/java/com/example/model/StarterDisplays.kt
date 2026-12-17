@@ -1915,7 +1915,6 @@ object StarterDisplays {
           ),
         openChristmasEve = true,
         openChristmasDay = true,
-        communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
         showcaseSeed = true,
       ),
       LightDisplay(
@@ -2064,7 +2063,6 @@ object StarterDisplays {
           ),
         openChristmasEve = true,
         openChristmasDay = true,
-        communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
         showcaseSeed = true,
       ),
       LightDisplay(
@@ -2212,7 +2210,6 @@ object StarterDisplays {
           ),
         openChristmasEve = true,
         openChristmasDay = true,
-        communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
         showcaseSeed = true,
       ),
       LightDisplay(
@@ -2252,7 +2249,6 @@ object StarterDisplays {
           ),
         openChristmasEve = true,
         openChristmasDay = true,
-        communityTags = listOf(CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue),
         showcaseSeed = true,
       ),
       LightDisplay(
@@ -2293,11 +2289,6 @@ object StarterDisplays {
           ),
         openChristmasEve = true,
         openChristmasDay = true,
-        communityTags =
-          listOf(
-            CommunityTag.EXTRA_WELCOME_DRIVE_BY.wireValue,
-            CommunityTag.PANTRY_STOCKED.wireValue,
-          ),
         showcaseSeed = true,
       ),
     ).map { it.copy(cheerCount = (it.cheerCount / 15L).coerceAtLeast(3L)) }
