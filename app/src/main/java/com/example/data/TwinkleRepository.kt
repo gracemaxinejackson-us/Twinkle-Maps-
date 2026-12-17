@@ -85,6 +85,7 @@ class TwinkleRepository(
       admissionType = doc.getString("admissionType") ?: "FREE",
       ticketPriceLabel = doc.getString("ticketPriceLabel"),
       bookingUrl = doc.getString("bookingUrl"),
+      eventUrl = doc.getString("eventUrl"),
       radioFrequency = doc.getString("radioFrequency"),
       viewingHours = doc.getString("viewingHours") ?: "5:30 PM – 10:00 PM",
       startHour24 = (doc.get("startHour24") as? Number)?.toLong() ?: 17L,

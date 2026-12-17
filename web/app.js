@@ -195,6 +195,24 @@ function categoryBadge(cat) {
   }
 }
 
+function safeDisplayWebsiteUrl(d) {
+  const raw = String(d?.eventUrl || d?.bookingUrl || "").trim();
+  return /^https?:\/\/.+/i.test(raw) ? raw : "";
+}
+
+function formatWebsiteDomain(url) {
+  if (!url) return "";
+  try {
+    return new URL(url).hostname.replace(/^www\./i, "");
+  } catch {
+    return "";
+  }
+}
+
+function isPaidTicketListing(d) {
+  return d?.admissionType === "PAID" || d?.listingCategory === "TICKETED_ATTRACTION" || d?.isFree === false;
+}
+
 // Application state
 const state = {
   cloudEnabled: false,
@@ -225,6 +243,7 @@ const state = {
   satelliteMap: localStorage.getItem(STORAGE_KEYS.satelliteMap) === "true",
   currentLocation: null,
   followMyDot: false,
+  userMapBrowsingUntil: 0,
   gpsWatchId: null,
   nearToastedIds: new Set(),
   lastNearToastAt: 0,
@@ -1180,11 +1199,42 @@ function computeRoute() {
 }
 
 // Live Blue Dot + Near-Display Alert
+let programmaticMapMoveDepth = 0;
+
+function runProgrammaticMapMove(fn) {
+  if (!map) return;
+  programmaticMapMoveDepth++;
+  try {
+    fn();
+  } finally {
+    setTimeout(() => {
+      programmaticMapMoveDepth = Math.max(0, programmaticMapMoveDepth - 1);
+    }, 450);
+  }
+}
+
+function pauseFollowMyDot() {
+  state.userMapBrowsingUntil = Date.now() + 1200;
+  if (state.followMyDot) {
+    state.followMyDot = false;
+    updateMyDotButton();
+  }
+  try {
+    map?.stop?.();
+  } catch {
+    // Ignore stop errors
+  }
+}
+
 function updateMyDotButton() {
   const btn = document.getElementById("locateMeBtn");
   if (!btn) return;
   btn.classList.toggle("active-dot", state.followMyDot);
-  btn.textContent = state.followMyDot ? "📍 Following" : "📍 My dot";
+  btn.textContent = state.followMyDot
+    ? "📍 Following"
+    : state.navActive
+      ? "📍 Recenter"
+      : "📍 My dot";
 }
 
 function updateUserDotMarker() {
@@ -1263,8 +1313,15 @@ function handleGpsUpdate(lat, lng, centerIfFollowing = true) {
     }
   }
   updateUserDotMarker();
-  if (centerIfFollowing && state.followMyDot && map) {
-    map.setView([pt.lat, pt.lng], Math.max(map.getZoom(), 16), { animate: true });
+  if (
+    centerIfFollowing &&
+    state.followMyDot &&
+    map &&
+    Date.now() > (state.userMapBrowsingUntil || 0)
+  ) {
+    runProgrammaticMapMove(() => {
+      map.panTo([pt.lat, pt.lng], { animate: true, duration: 0.4 });
+    });
   }
   if (state.navActive) {
     updateNavProgress(pt);
@@ -1292,13 +1349,24 @@ function initMap() {
   routeLayer = L.layerGroup().addTo(map);
   navRouteLayer = L.layerGroup().addTo(map);
   cruiseLayer = L.layerGroup().addTo(map);
+
+  const mapEl = map.getContainer();
+  if (mapEl) {
+    const onUserMapTouch = () => pauseFollowMyDot();
+    mapEl.addEventListener("pointerdown", onUserMapTouch, { capture: true, passive: true });
+    mapEl.addEventListener("touchstart", onUserMapTouch, { capture: true, passive: true });
+    mapEl.addEventListener("wheel", onUserMapTouch, { capture: true, passive: true });
+  }
+
   map.on("dragstart", () => {
-    if (state.followMyDot) {
-      state.followMyDot = false;
-      updateMyDotButton();
-    }
+    pauseFollowMyDot();
     if (!state.easyDropActive && !state.bugPickOnMapActive && !state.movePinContext && !state.navActive && !state.mapMenuHidden) {
       setMapMenuHidden(true);
+    }
+  });
+  map.on("zoomstart", () => {
+    if (programmaticMapMoveDepth === 0) {
+      pauseFollowMyDot();
     }
   });
   map.on("click", (e) => {
@@ -1417,7 +1485,10 @@ function renderMapOverlays() {
       });
       const areaMarker = L.marker([zone.lat, zone.lng], { icon: areaIcon, zIndexOffset: 250 }).addTo(markersLayer);
       areaMarker.on("click", () => {
-        map?.setView([zone.lat, zone.lng], Math.max(map.getZoom(), 12), { animate: true });
+        pauseFollowMyDot();
+        runProgrammaticMapMove(() => {
+          map?.setView([zone.lat, zone.lng], Math.max(map.getZoom(), 12), { animate: true });
+        });
         showToast(`★ Star Neighborhood: ${zone.name} (${zone.totalCheers} cheers across ${zone.displayCount} spots!)`);
       });
     }
@@ -1937,6 +2008,9 @@ function renderDisplaysList() {
       const sizeInfo = d.displaySize === "GRISWOLD" ? displaySizeBadge(d.displaySize) : null;
       const cardPhoto = getPrimaryPhotoSrc(d);
       const fallbackPhoto = getFallbackAssetForDisplay(d);
+      const siteUrl = safeDisplayWebsiteUrl(d);
+      const siteDomain = formatWebsiteDomain(siteUrl);
+      const isPaidSite = isPaidTicketListing(d);
 
       return `
         <article class="display-card" data-id="${escapeHtml(d.id)}">
@@ -1971,6 +2045,13 @@ function renderDisplaysList() {
             <button class="btn-sm btn-secondary" data-action="cheer" data-id="${escapeHtml(d.id)}" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">
               ${tier.isStar ? `&#9733; ${cheers}` : `Cheer (${cheers})`}
             </button>
+            ${
+              siteUrl
+                ? `<a class="btn-sm btn-secondary link-btn card-website-link" href="${escapeHtml(siteUrl)}" target="_blank" rel="noopener noreferrer" title="Visit ${escapeHtml(siteDomain || "website")}">
+                    ${isPaidSite ? "&#127903; Tickets / Site" : "&#127760; Website"}
+                  </a>`
+                : ""
+            }
           </div>
         </article>`;
     })
@@ -1988,6 +2069,10 @@ function renderDisplaysList() {
 
   container.querySelectorAll(".display-card").forEach((card) => {
     card.addEventListener("click", (e) => {
+      if (e.target.closest("a.card-website-link")) {
+        e.stopPropagation();
+        return;
+      }
       const btn = e.target.closest("button");
       const id = card.dataset.id;
       if (btn) {
@@ -2001,7 +2086,10 @@ function renderDisplaysList() {
       }
       const disp = allDisplays().find((x) => x.id === id);
       if (disp && map) {
-        map.setView([disp.latitude, disp.longitude], 14, { animate: true });
+        pauseFollowMyDot();
+        runProgrammaticMapMove(() => {
+          map.setView([disp.latitude, disp.longitude], 14, { animate: true });
+        });
       }
       openDetailModal(id);
     });
@@ -2084,7 +2172,10 @@ function renderNamedCruises() {
       renderAll();
       showToast(`Loaded ${cruise.label} (${picks.length} ${picks.length === 1 ? "pin" : "pins"} in road order)!`);
       if (map && picks.length) {
-        map.fitBounds(picks.map((d) => [d.latitude, d.longitude]), { padding: [48, 48], maxZoom: 15 });
+        pauseFollowMyDot();
+        runProgrammaticMapMove(() => {
+          map.fitBounds(picks.map((d) => [d.latitude, d.longitude]), { padding: [48, 48], maxZoom: 15 });
+        });
       }
     });
   });
@@ -2570,7 +2661,7 @@ async function deliverPickedMediaFile(file) {
 
 async function startLiveCameraInPicker() {
   if (!navigator.mediaDevices?.getUserMedia) {
-    showToast("Live camera not supported here — tap Take Photo or Record Video above.");
+    showToast("Live camera unavailable here — tap Choose from Gallery below.");
     return;
   }
   if (state.liveCamStream) {
@@ -2585,7 +2676,14 @@ async function startLiveCameraInPicker() {
         audio: true,
       });
     } catch {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: false,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      }
     }
     state.liveCamStream = stream;
     const camVid = document.getElementById("liveCameraVideo");
@@ -2595,7 +2693,7 @@ async function startLiveCameraInPicker() {
     }
     document.getElementById("liveCameraPanel")?.classList.remove("hidden");
   } catch {
-    showToast("Camera permission needed — or use Take Photo / Files above.");
+    showToast("Camera permission needed — or tap Choose from Gallery below.");
   }
 }
 
@@ -2628,7 +2726,7 @@ function toggleLiveCameraRecording() {
     return;
   }
   if (!state.liveCamStream || typeof MediaRecorder === "undefined") {
-    showToast("Video recording unavailable in this browser — use Record Video above.");
+    showToast("Video recording unavailable in this browser — tap Choose from Gallery below.");
     return;
   }
   const candidates = [
@@ -2709,8 +2807,11 @@ function openDetailModal(id) {
   const votedUnlitToday = hasUserCheckInToday(d.id, "unlit");
   const isEvent = effectiveListingType(d) === "event";
   const isFreeEvent = d.isFree !== undefined ? Boolean(d.isFree) : d.admissionType !== "PAID";
-  const eventLinkUrl = (d.eventUrl || d.bookingUrl || "").trim();
-  const safeEventLink = /^https?:\/\//i.test(eventLinkUrl) ? eventLinkUrl : "";
+  const safeEventLink = safeDisplayWebsiteUrl(d);
+  const siteDomain = formatWebsiteDomain(safeEventLink);
+  const siteLinkLabel = isPaidTicketListing(d)
+    ? `&#127903; Tickets &amp; Website${siteDomain ? ` (${escapeHtml(siteDomain)})` : ""}`
+    : `&#127760; Visit Official Website${siteDomain ? ` (${escapeHtml(siteDomain)})` : ""}`;
   const dateRangeText =
     d.startDate && d.endDate
       ? `${formatEventDateLabel(d.startDate)} – ${formatEventDateLabel(d.endDate)}`
@@ -2738,7 +2839,7 @@ function openDetailModal(id) {
     </div>
 
     ${
-      isEvent || safeEventLink || d.startDate || d.endDate
+      isEvent || d.startDate || d.endDate
         ? `<div class="event-schedule-box">
             <div class="checkin-header">
               <strong>&#128197; Schedule &amp; Info</strong>
@@ -2750,11 +2851,15 @@ function openDetailModal(id) {
             </div>
             ${
               safeEventLink
-                ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${escapeHtml(safeEventLink)}">&#127903; Tickets, Hours &amp; Weather Info</a>`
+                ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener noreferrer" href="${escapeHtml(safeEventLink)}">${siteLinkLabel}</a>`
                 : ""
             }
           </div>`
-        : ""
+        : safeEventLink
+          ? `<div style="margin:8px 0 4px;">
+              <a class="btn-secondary link-btn" style="width:100%;" target="_blank" rel="noopener noreferrer" href="${escapeHtml(safeEventLink)}">${siteLinkLabel}</a>
+            </div>`
+          : ""
     }
 
     ${d.listingCategory === "DRIVE_BY_CHEER" ? `<p class="info-callout"><strong>Drive-By Cheer Spot:</strong> Admire from the public street and respect neighbors' private property.</p>` : ""}
@@ -3830,11 +3935,54 @@ async function initOptionalFirebase() {
         if (!auth.currentUser || email !== ADMIN_SHOWCASE_EMAIL) {
           throw new Error("Admin sign-in required to import curated displays.");
         }
+        if (!Array.isArray(items) || !items.length) {
+          throw new Error("Provide a non-empty JSON array of displays.");
+        }
+        const SHOWCASE_ALLOWED_KEYS = [
+          "id", "ownerId", "visibility", "title", "addressLabel", "neighborhood",
+          "latitude", "longitude", "description", "whatToExpect", "parkingTip",
+          "styleTag", "listingCategory", "admissionType", "ticketPriceLabel",
+          "bookingUrl", "radioFrequency", "viewingHours", "startHour24", "endHour24",
+          "kidFriendly", "walkThrough", "activeTonight", "photoPreset", "photoUrl",
+          "cheerCount", "worthTheDriveCount", "listingType", "displaySize",
+          "startDate", "endDate", "hoursText", "isFree", "eventUrl",
+          "showLocationPublicly", "approachOptions", "openChristmasEve",
+          "openChristmasDay", "communityTags", "hostNote", "carolersOverride",
+          "showcaseSeed"
+        ];
+        const dedupedMap = new Map();
+        for (const raw of items) {
+          if (!raw || typeof raw !== "object") continue;
+          const id = typeof raw.id === "string" ? raw.id.trim() : "";
+          if (!/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+            throw new Error(`Invalid display id: "${id || "(missing)"}"`);
+          }
+          if (typeof raw.title !== "string" || raw.title.trim().length < 3) {
+            throw new Error(`Display "${id}" is missing a valid title.`);
+          }
+          if (!Number.isFinite(Number(raw.latitude)) || !Number.isFinite(Number(raw.longitude))) {
+            throw new Error(`Display "${id}" is missing valid latitude/longitude.`);
+          }
+          const clean = { id };
+          for (const key of SHOWCASE_ALLOWED_KEYS) {
+            if (key !== "id" && key in raw && raw[key] !== undefined) {
+              clean[key] = raw[key];
+            }
+          }
+          if (clean.carolersOverride !== true && clean.carolersOverride !== false) {
+            delete clean.carolersOverride;
+          }
+          dedupedMap.set(id, clean);
+        }
+        const deduped = Array.from(dedupedMap.values());
+        if (!deduped.length) {
+          throw new Error("No valid displays found to import.");
+        }
         const existingSnap = await fsMod.getDocs(fsMod.collection(db, "showcase_displays"));
         const existingIds = new Set(existingSnap.docs.map((d) => d.id));
         const chunkSize = 400;
-        for (let i = 0; i < items.length; i += chunkSize) {
-          const slice = items.slice(i, i + chunkSize);
+        for (let i = 0; i < deduped.length; i += chunkSize) {
+          const slice = deduped.slice(i, i + chunkSize);
           const batch = fsMod.writeBatch(db);
           for (const item of slice) {
             const ref = fsMod.doc(db, "showcase_displays", item.id);
@@ -3849,7 +3997,8 @@ async function initOptionalFirebase() {
           }
           await batch.commit();
         }
-        return items.length;
+        const afterSnap = await fsMod.getDocs(fsMod.collection(db, "showcase_displays"));
+        return { imported: deduped.length, liveTotal: afterSnap.size };
       },
     };
 
@@ -3934,15 +4083,65 @@ async function importStarterDisplaysToShowcase() {
     btn.textContent = `Importing ${STARTER_DISPLAYS.length} curated pins...`;
   }
   try {
-    const count = await state.firebaseApi.seedShowcaseDisplays(STARTER_DISPLAYS);
+    const { imported, liveTotal } = await state.firebaseApi.seedShowcaseDisplays(STARTER_DISPLAYS);
     updateHelpStatsAndAdminUi();
-    showToast(`Synced ${count} curated displays to Firebase!`);
+    showToast(`Imported ${imported}, live total ${liveTotal}`);
   } catch (err) {
     showToast(err?.message || "Could not import curated pins to Firebase.");
   } finally {
     if (btn) {
       btn.disabled = false;
       btn.textContent = "Import Starter Pins to Firebase";
+    }
+  }
+}
+
+async function importJsonBatchToShowcase() {
+  if (!isAdminUser()) {
+    showToast("Sign in with the admin Google account first.");
+    return;
+  }
+  if (!state.cloudEnabled || !state.firebaseApi?.seedShowcaseDisplays) {
+    showToast("Firebase connection not ready yet.");
+    return;
+  }
+  const inputEl = document.getElementById("adminImportJsonInput");
+  const rawText = (inputEl?.value || "").trim();
+  if (!rawText) {
+    showToast("Paste a JSON array of curated pins first.");
+    return;
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(rawText);
+  } catch {
+    showToast("Invalid JSON. Paste a valid JSON array [...] of displays.");
+    return;
+  }
+  if (!Array.isArray(parsed) || !parsed.length) {
+    showToast("JSON must be a non-empty array [...] of display objects.");
+    return;
+  }
+  const btn = document.getElementById("adminImportJsonBtn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = `Upserting ${parsed.length} pins...`;
+  }
+  try {
+    const { imported, liveTotal } = await state.firebaseApi.seedShowcaseDisplays(parsed);
+    if (inputEl) inputEl.value = "";
+    updateHelpStatsAndAdminUi();
+    const statusEl = document.getElementById("adminShowcaseStatusText");
+    if (statusEl) {
+      statusEl.textContent = `Imported ${imported}, live total ${liveTotal} in Firestore showcase_displays.`;
+    }
+    showToast(`Imported ${imported}, live total ${liveTotal}`);
+  } catch (err) {
+    showToast(err?.message || "Could not upsert JSON batch to Firebase.");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Upsert JSON Batch to Firebase";
     }
   }
 }
@@ -4674,15 +4873,21 @@ async function routeCurrentNavLeg() {
       ];
     }
     renderNavPolyline();
-    if (map) {
-      if (state.currentLocation && state.followMyDot) {
-        map.setView([state.currentLocation.lat, state.currentLocation.lng], 16, { animate: true });
+    if (map && state.followMyDot && Date.now() > (state.userMapBrowsingUntil || 0)) {
+      if (state.currentLocation) {
+        runProgrammaticMapMove(() => {
+          map.setView([state.currentLocation.lat, state.currentLocation.lng], 16, { animate: true });
+        });
       } else if (state.navPolylineCoords.length >= 2) {
-        map.fitBounds(state.navPolylineCoords, { padding: [70, 70], maxZoom: 16 });
+        runProgrammaticMapMove(() => {
+          map.fitBounds(state.navPolylineCoords, { padding: [70, 70], maxZoom: 16 });
+        });
       }
     }
-  } else if (map) {
-    map.setView([destPt.lat, destPt.lng], 16, { animate: true });
+  } else if (map && state.followMyDot && Date.now() > (state.userMapBrowsingUntil || 0)) {
+    runProgrammaticMapMove(() => {
+      map.setView([destPt.lat, destPt.lng], 16, { animate: true });
+    });
   }
 
   updateNavHud();
@@ -4706,6 +4911,7 @@ async function startInAppNavigation(rawStops, opts = {}) {
   state.navStops = stops;
   state.navStopIdx = 0;
   state.navArrivedStopIdx = -1;
+  state.userMapBrowsingUntil = 0;
   state.followMyDot = true;
   updateMyDotButton();
   startLiveBlueDotWatch();
@@ -4798,6 +5004,7 @@ function stopInAppNavigation() {
     // Ignore
   }
   updateNavHud();
+  updateMyDotButton();
   renderFloatingBars();
 }
 
@@ -4889,6 +5096,7 @@ function wireEvents() {
   });
   document.getElementById("submitBugFixBtn")?.addEventListener("click", submitBugFixFeedback);
   document.getElementById("adminSeedShowcaseBtn")?.addEventListener("click", importStarterDisplaysToShowcase);
+  document.getElementById("adminImportJsonBtn")?.addEventListener("click", importJsonBatchToShowcase);
 
   // Three-line (☰) & Three-dot (⋮) Topbar Menus + Collapsible Filters Drawer
   const closeTopMenus = () => {
@@ -5209,14 +5417,17 @@ function wireEvents() {
     renderAll();
   });
 
-  // "📍 My dot" button — engages follow & recenters; dragging cancels follow
+  // "📍 My dot" / "📍 Recenter" button — engages follow & recenters; touching/dragging/zooming pauses follow
   document.getElementById("locateMeBtn").addEventListener("click", () => {
     if (!navigator.geolocation) return showToast("GPS unavailable in this browser.");
+    state.userMapBrowsingUntil = 0;
     state.followMyDot = true;
     updateMyDotButton();
     startLiveBlueDotWatch();
     if (state.currentLocation && map) {
-      map.setView([state.currentLocation.lat, state.currentLocation.lng], Math.max(map.getZoom(), 16), { animate: true });
+      runProgrammaticMapMove(() => {
+        map.setView([state.currentLocation.lat, state.currentLocation.lng], Math.max(map.getZoom(), 16), { animate: true });
+      });
     }
     navigator.geolocation.getCurrentPosition(
       (pos) => handleGpsUpdate(pos.coords.latitude, pos.coords.longitude, true),
@@ -5508,7 +5719,7 @@ function wireEvents() {
     const isFree = isEvent ? Boolean(document.getElementById("formIsFree")?.checked) : true;
     const startDate = isEvent ? (document.getElementById("formStartDate")?.value || "").trim() : "";
     const endDate = isEvent ? (document.getElementById("formEndDate")?.value || "").trim() : "";
-    const rawEventUrl = isEvent ? (document.getElementById("formEventUrl")?.value || "").trim() : "";
+    const rawEventUrl = (document.getElementById("formEventUrl")?.value || "").trim();
     const existing = state.editingDisplayId ? allDisplays().find((x) => x.id === state.editingDisplayId) : null;
     const litNowMs = !state.editingDisplayId ? Date.now() : Number(existing?.lastLitAtMs) || 0;
 
@@ -5598,8 +5809,6 @@ function wireEvents() {
     if (!file) return;
     await deliverPickedMediaFile(file);
   };
-  document.getElementById("mediaPickerPhotoInput")?.addEventListener("change", onPickedInputMedia);
-  document.getElementById("mediaPickerVideoInput")?.addEventListener("change", onPickedInputMedia);
   document.getElementById("mediaPickerFilesInput")?.addEventListener("change", onPickedInputMedia);
   document.getElementById("mediaLiveCamToggleBtn")?.addEventListener("click", startLiveCameraInPicker);
   document.getElementById("liveCloseCamBtn")?.addEventListener("click", stopLiveCameraInPicker);

@@ -187,6 +187,7 @@ data class LightDisplay(
   val admissionType: String = AdmissionType.FREE.wireValue,
   val ticketPriceLabel: String? = null,
   val bookingUrl: String? = null,
+  val eventUrl: String? = null,
   val radioFrequency: String? = null,
   val viewingHours: String = "5:30 PM – 10:00 PM",
   val startHour24: Long = 17L,
@@ -234,7 +235,18 @@ data class LightDisplay(
 
   @get:Exclude
   val safeBookingUrl: String?
-    get() = bookingUrl?.trim()?.takeIf { it.startsWith("https://") && it.length <= 200 }
+    get() =
+      listOfNotNull(bookingUrl, eventUrl)
+        .map { it.trim() }
+        .firstOrNull { (it.startsWith("https://") || it.startsWith("http://")) && it.length <= 350 }
+
+  @get:Exclude
+  val websiteHostLabel: String?
+    get() =
+      safeBookingUrl?.let { raw ->
+        runCatching { java.net.URI(raw).host?.removePrefix("www.")?.takeIf { it.isNotBlank() } }
+          .getOrNull()
+      }
 
   fun isLocationPublicFor(viewerId: String): Boolean =
     showcaseSeed || showLocationPublicly || (viewerId.isNotBlank() && ownerId == viewerId)

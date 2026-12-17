@@ -605,14 +605,8 @@
                   <input type="date" id="formEndDate" />
                 </div>
               </div>
-              <div class="grid-2">
-                <div class="field-group">
-                  <label for="formEventUrl">Event / Tickets URL (optional)</label>
-                  <input type="url" id="formEventUrl" maxlength="200" placeholder="https://..." />
-                </div>
-                <div class="field-group" style="justify-content:flex-end">
-                  <label class="check-row"><input type="checkbox" id="formIsFree" checked /> Free admission</label>
-                </div>
+              <div class="field-group">
+                <label class="check-row" style="margin-top:8px;"><input type="checkbox" id="formIsFree" checked /> Free admission</label>
               </div>
             </div>
 
@@ -678,6 +672,11 @@
                 <label for="formRadio">FM Radio Frequency (optional)</label>
                 <input type="text" id="formRadio" maxlength="20" placeholder="e.g., 90.3 FM" />
               </div>
+            </div>
+
+            <div class="field-group">
+              <label for="formEventUrl">Official Website or Tickets Link (optional)</label>
+              <input type="url" id="formEventUrl" maxlength="200" placeholder="https://..." />
             </div>
 
             <div class="field-group">
@@ -855,6 +854,12 @@
             <strong style="display:block;margin-top:6px;">Curated Pins &rarr; Firebase (showcase_displays)</strong>
             <p class="muted" id="adminShowcaseStatusText">One-time import of bundled starter pins into Firestore. Safe to re-run (same doc IDs overwrite without duplicating).</p>
             <button type="button" class="btn-gold" id="adminSeedShowcaseBtn">Import Starter Pins to Firebase</button>
+            <details style="margin-top:10px;">
+              <summary style="cursor:pointer;font-weight:600;">Paste JSON Batch to Upsert</summary>
+              <label for="adminImportJsonInput" class="muted" style="display:block;margin:8px 0 4px;">Paste a JSON array of curated pins (de-duped by <code>id</code>, overwrites existing docs):</label>
+              <textarea id="adminImportJsonInput" rows="4" placeholder='[{"id":"showcase_...","title":"..."}]' style="width:100%;box-sizing:border-box;font-family:monospace;font-size:12px;padding:8px;border-radius:8px;margin-bottom:8px;"></textarea>
+              <button type="button" class="btn-secondary" id="adminImportJsonBtn">Upsert JSON Batch to Firebase</button>
+            </details>
           </div>
           <div class="card subtle-card">
             <strong>Add a House in 3 Taps</strong>
@@ -962,34 +967,26 @@
       </div>
     </div>
 
-    <!-- Unified Camera / Files / Video Media Chooser Modal -->
+    <!-- Unified In-App Camera & Gallery Media Chooser Modal -->
     <div id="mediaPickerModal" class="modal-backdrop modal-top hidden" role="dialog" aria-modal="true" aria-labelledby="mediaPickerHeading">
       <div class="modal-card media-picker-card">
         <div class="modal-header">
           <div>
-            <span class="badge badge-gold">Photos, Videos &amp; Any Media</span>
+            <span class="badge badge-gold">Photos &amp; Videos</span>
             <h2 id="mediaPickerHeading">Add Photo or Video</h2>
           </div>
           <button type="button" class="btn-sm btn-close-red" id="closeMediaPickerBtn" aria-label="Close">Cancel</button>
         </div>
         <div class="modal-body">
-          <p class="muted" style="margin:0">Take a photo or video with your camera, or choose any photo/video/media from your device.</p>
+          <p class="muted" style="margin:0">Snap a photo or record video right inside TwinkleMap, or pick one from your gallery.</p>
           <div class="media-choice-stack">
-            <label class="btn-primary media-choice-btn" for="mediaPickerPhotoInput">
-              <span>&#128248; Take Photo (Camera)</span>
-              <input type="file" id="mediaPickerPhotoInput" accept="image/*" capture="environment" class="hidden" />
-            </label>
-            <label class="btn-secondary media-choice-btn" for="mediaPickerVideoInput">
-              <span>&#127909; Record Video (Camera)</span>
-              <input type="file" id="mediaPickerVideoInput" accept="video/*" capture="environment" class="hidden" />
-            </label>
-            <label class="btn-secondary media-choice-btn" for="mediaPickerFilesInput">
-              <span>&#128193; Choose from Files / Library (Any Media)</span>
-              <input type="file" id="mediaPickerFilesInput" class="hidden" />
-            </label>
-            <button type="button" class="btn-secondary media-choice-btn" id="mediaLiveCamToggleBtn">
-              &#127916; Open Live In-App Camera
+            <button type="button" class="btn-primary media-choice-btn" id="mediaLiveCamToggleBtn">
+              &#128248; Use In-App Camera
             </button>
+            <label class="btn-secondary media-choice-btn" for="mediaPickerFilesInput">
+              <span>&#128444;&#65039; Choose from Gallery</span>
+              <input type="file" id="mediaPickerFilesInput" accept="image/*,video/*" class="hidden" />
+            </label>
           </div>
 
           <div id="liveCameraPanel" class="live-camera-panel hidden">

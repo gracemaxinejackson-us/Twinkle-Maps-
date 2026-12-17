@@ -532,19 +532,19 @@ fun RegisterHomeScreen(
           keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
           modifier = Modifier.fillMaxWidth().testTag("home_price_input"),
         )
-
-        OutlinedTextField(
-          value = draft.bookingUrl,
-          onValueChange = { v ->
-            if (v.length <= 200) viewModel.updateHomeDraft { it.copy(bookingUrl = v) }
-          },
-          label = { Text("Tickets / Info Link (https://, optional)") },
-          placeholder = { Text("https://...") },
-          singleLine = true,
-          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-          modifier = Modifier.fillMaxWidth().testTag("home_booking_url_input"),
-        )
       }
+
+      OutlinedTextField(
+        value = draft.bookingUrl,
+        onValueChange = { v ->
+          if (v.length <= 200) viewModel.updateHomeDraft { it.copy(bookingUrl = v) }
+        },
+        label = { Text("Official Website or Tickets Link (https://, optional)") },
+        placeholder = { Text("https://...") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth().testTag("home_booking_url_input"),
+      )
 
       OutlinedTextField(
         value = draft.title,

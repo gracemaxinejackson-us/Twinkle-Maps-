@@ -178,6 +178,7 @@ fun DisplayCard(
   onBlock: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
+  val cardContext = LocalContext.current
   val locationPublic = display.isLocationPublicFor(currentUserId)
   val expectation = remember(display, locationPublic) {
     display.buildExpectationInfo(includeLocationAndApproach = locationPublic)
@@ -521,6 +522,32 @@ fun DisplayCard(
               style = MaterialTheme.typography.labelMedium,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+          }
+
+          val cardWebsiteUrl = display.safeBookingUrl
+          if (cardWebsiteUrl != null) {
+            TextButton(
+              onClick = {
+                val uri = Uri.parse(cardWebsiteUrl)
+                if (uri.scheme == "https" || uri.scheme == "http") {
+                  cardContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                }
+              },
+              modifier = Modifier.height(48.dp).testTag("website_card_btn_${display.id}"),
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp),
+              )
+              Spacer(modifier = Modifier.width(4.dp))
+              Text(
+                if (display.isPaidEvent) "Tickets" else "Website",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+              )
+            }
           }
 
           TextButton(
@@ -1424,21 +1451,31 @@ fun DisplayDetailSheetContent(
 
     val bookingLink = display.safeBookingUrl
     if (bookingLink != null) {
+      val hostSuffix = display.websiteHostLabel?.let { " ($it)" }.orEmpty()
       Spacer(modifier = Modifier.height(10.dp))
       FilledTonalButton(
         onClick = {
           val uri = Uri.parse(bookingLink)
-          if (uri.scheme == "https") {
+          if (uri.scheme == "https" || uri.scheme == "http") {
             context.startActivity(Intent(Intent.ACTION_VIEW, uri))
           }
         },
         shape = RoundedCornerShape(14.dp),
         modifier = Modifier.fillMaxWidth().height(48.dp).testTag("detail_booking_btn"),
       ) {
-        Icon(Icons.Default.ConfirmationNumber, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(
+          if (display.isPaidEvent) Icons.Default.ConfirmationNumber
+          else Icons.AutoMirrored.Filled.OpenInNew,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-          if (display.isPaidEvent) "Tickets & Event Info" else "Reservations & Event Info"
+          text =
+            if (display.isPaidEvent) "Tickets & Website$hostSuffix"
+            else "Official Website$hostSuffix",
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
         )
         Spacer(modifier = Modifier.width(6.dp))
         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
