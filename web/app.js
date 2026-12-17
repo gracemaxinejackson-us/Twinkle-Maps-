@@ -2721,7 +2721,7 @@ async function deliverPickedMediaFile(file) {
     }
     setEasyMediaPreview(mediaObj);
     closeMediaPicker();
-    showToast("Media attached! Tap 📍 Move Pin if you want to adjust the pin spot.");
+    showToast("Media attached!");
   } catch (err) {
     showToast(err?.message || "Could not process selected photo or video.");
   }
@@ -2898,27 +2898,17 @@ function openDetailModal(id) {
   const topWorthWrapEl = document.getElementById("detailTopWorthWrap");
   if (topWorthWrapEl) {
     topWorthWrapEl.innerHTML = `
-      <button type="button" class="btn-worth detail-worth-top-btn ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
-        &#128663; Worth the Drive (${worthCount})
-      </button>`;
+      <div class="detail-primary-actions-row">
+        ${
+          isPublic
+            ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate</button>`
+            : `<button type="button" class="btn-secondary" id="modalNavigateBtn" disabled title="Address hidden by host">&#129517; Navigate</button>`
+        }
+        <button type="button" class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
+      </div>`;
   }
 
   document.getElementById("detailBody").innerHTML = `
-    <div class="checkin-box">
-      <div class="checkin-header">
-        <strong>Tonight's Live Status</strong>
-        <span class="badge ${litInfo.badgeCls}">${litInfo.status === "lit" ? "&#128161;" : litInfo.status === "unlit" ? "&#127761;" : "&#8987;"} ${escapeHtml(litInfo.text)}</span>
-      </div>
-      <div class="checkin-actions-row">
-        <button type="button" class="checkin-btn ${votedLitToday ? "active-lit" : ""}" id="modalLitBtn">
-          &#128161; Lit Tonight
-        </button>
-        <button type="button" class="checkin-btn ${votedUnlitToday ? "active-unlit" : ""}" id="modalUnlitBtn">
-          &#127761; Lights Off
-        </button>
-      </div>
-    </div>
-
     ${
       isEvent || d.startDate || d.endDate
         ? `<div class="event-schedule-box">
@@ -2968,17 +2958,6 @@ function openDetailModal(id) {
           &#128248; Add Photo / Video
         </button>
       </div>
-      ${
-        state.justUploadedDisplayId === d.id && isPublic
-          ? `<div class="post-photo-move-banner">
-              <div>
-                <strong>&#10024; Photo/video added!</strong>
-                <div class="muted">Want to move the pin onto the exact lights or house?</div>
-              </div>
-              <button type="button" class="btn-sm btn-gold" id="modalPostUploadMoveBtn">&#128205; Move Pin</button>
-            </div>`
-          : ""
-      }
       ${
         photos.length
           ? `<div class="photo-gallery-strip">${photos
@@ -3033,18 +3012,27 @@ function openDetailModal(id) {
 
     ${tags.length ? `<div class="badges-row">${tags.map((t) => `<span class="badge badge-green">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
 
-    <div class="detail-primary-actions-row">
-      ${
-        isPublic
-          ? `<button type="button" class="btn-gold" id="modalNavigateBtn">&#129517; Navigate</button>`
-          : `<button type="button" class="btn-secondary" id="modalNavigateBtn" disabled title="Address hidden by host">&#129517; Navigate</button>`
-      }
-      <button type="button" class="btn-primary" id="modalToggleRouteBtn">${inRoute ? "Remove from Route" : "+ Add to Route"}</button>
+    <div class="checkin-box">
+      <div class="checkin-header">
+        <strong>Tonight's Live Status</strong>
+        <span class="badge ${litInfo.badgeCls}">${litInfo.status === "lit" ? "&#128161;" : litInfo.status === "unlit" ? "&#127761;" : "&#8987;"} ${escapeHtml(litInfo.text)}</span>
+      </div>
+      <div class="checkin-actions-row">
+        <button type="button" class="checkin-btn ${votedLitToday ? "active-lit" : ""}" id="modalLitBtn">
+          &#128161; Lit Tonight
+        </button>
+        <button type="button" class="checkin-btn ${votedUnlitToday ? "active-unlit" : ""}" id="modalUnlitBtn">
+          &#127761; Lights Off
+        </button>
+      </div>
     </div>
+
+    <button type="button" class="btn-worth detail-worth-top-btn ${worthVoted ? "active-worth" : ""}" id="modalWorthBtn">
+      &#128663; Worth the Drive (${worthCount})
+    </button>
 
     <div class="btn-group">
       <button class="btn-secondary" id="modalCheerBtn" style="${tier.id !== "BASE" ? `border-color:${tier.color};` : ""}">${tier.isStar ? `&#9733; Cheer (${cheers})` : `Cheer (${cheers})`}</button>
-      ${isPublic ? `<button type="button" class="btn-secondary" id="modalMovePinBtn">&#128205; ${!d.showcaseSeed && d.ownerId === uid ? "Move Pin" : "Suggest Pin Move"}</button>` : ""}
       ${isPublic ? `<a class="btn-secondary link-btn" target="_blank" rel="noopener" href="${streetViewUrl}">Street View</a>` : ""}
       <button class="btn-secondary" id="modalShareStopBtn">Share Link</button>
       <button class="btn-secondary" id="modalReportBtn">&#128736; Fix / Feedback</button>
@@ -3058,28 +3046,6 @@ function openDetailModal(id) {
   document.getElementById("modalNavigateBtn")?.addEventListener("click", () => {
     closeDetailModal();
     startInAppNavigation([d]);
-  });
-  document.getElementById("modalMovePinBtn")?.addEventListener("click", () => {
-    closeDetailModal();
-    startMovePinMode({
-      type: "display",
-      displayId: d.id,
-      lat: d.latitude,
-      lng: d.longitude,
-      streetOnly: d.listingCategory === "DRIVE_BY_CHEER",
-      canDirectSave: !d.showcaseSeed && d.ownerId === uid,
-    });
-  });
-  document.getElementById("modalPostUploadMoveBtn")?.addEventListener("click", () => {
-    closeDetailModal();
-    startMovePinMode({
-      type: "display",
-      displayId: d.id,
-      lat: d.latitude,
-      lng: d.longitude,
-      streetOnly: d.listingCategory === "DRIVE_BY_CHEER",
-      canDirectSave: !d.showcaseSeed && d.ownerId === uid,
-    });
   });
   document.getElementById("modalAddMediaBtn")?.addEventListener("click", () => {
     openMediaPicker({ type: "display", displayId: d.id, title: d.title });
@@ -5719,7 +5685,6 @@ function wireEvents() {
     });
   };
   document.getElementById("easyMovePinBtn")?.addEventListener("click", triggerEasyMovePin);
-  document.getElementById("easyMoveAfterPhotoBtn")?.addEventListener("click", triggerEasyMovePin);
 
   document.getElementById("movePinSatBtn")?.addEventListener("click", toggleSatelliteMode);
   document.getElementById("confirmMovePinBtn")?.addEventListener("click", confirmMovePinSpot);
@@ -5900,7 +5865,6 @@ function wireEvents() {
     });
   };
   document.getElementById("formPickOnMapBtn")?.addEventListener("click", triggerFormMovePin);
-  document.getElementById("formMovePinAfterPhotoBtn")?.addEventListener("click", triggerFormMovePin);
 
   document.getElementById("formAddMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "form" }));
   document.getElementById("formChangeMediaBtn")?.addEventListener("click", () => openMediaPicker({ type: "form" }));
