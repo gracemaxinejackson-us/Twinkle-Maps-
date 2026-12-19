@@ -130,7 +130,7 @@ fun AuthScreen(
         Box(modifier = Modifier.fillMaxWidth().height(210.dp)) {
           Image(
             painter = painterResource(id = R.drawable.img_festive_hero_1796662867386),
-            contentDescription = "Neighborhood street decorated with glowing Christmas light arches and holiday displays",
+            contentDescription = "Glowing tree wrapped in white lights above Santa, snowmen, and festive holiday yard displays",
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize(),
           )
